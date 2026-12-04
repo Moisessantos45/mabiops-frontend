@@ -3,7 +3,6 @@ interface User {
   firstName: string;
   lastName: string;
   email: string;
-  phone: string;
 }
 
 const initialUserState: User = {
@@ -11,7 +10,6 @@ const initialUserState: User = {
   firstName: "",
   lastName: "",
   email: "",
-  phone: "",
 };
 
 export { initialUserState };

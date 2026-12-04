@@ -96,9 +96,8 @@
             <InputField label="Apellido (last_name)" id="lastName" required minlength="2" maxlength="100" type="text"
               inputmode="text" v-model="dataForm.lastName" placeholder="Santos" />
             <InputField label="Correo electrónico" id="email" disabled type="email"
-              :model-value="dataForm.email || authData.email" placeholder="usuario@ejemplo.com" />
-            <InputField label="Teléfono (opcional)" id="phone" minlength="7" maxlength="20" type="tel" inputmode="tel"
-              v-model="dataForm.phone" placeholder="+52 55 1234 5678" />
+              :model-value="dataForm.email || authData.email" placeholder="usuario@ejemplo.com"
+              className="sm:col-span-2" />
           </div>
 
           <div class="flex justify-end border-t border-console-border pt-4">

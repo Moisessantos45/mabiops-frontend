@@ -7,7 +7,6 @@ const mapperUser = (data: Record<string, unknown>): User => {
     firstName: getString(data.first_name),
     lastName: getString(data.last_name),
     email: getString(data.email),
-    phone: getString(data.phone),
   };
 };
 
@@ -19,9 +18,6 @@ const userToJson = (user: Partial<User>): Record<string, unknown> => {
   }
   if (user.lastName?.trim()) {
     payload.last_name = user.lastName.trim();
-  }
-  if (user.phone?.trim()) {
-    payload.phone = user.phone.trim();
   }
 
   return payload;
