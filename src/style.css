@@ -2,12 +2,10 @@
 @plugin "@tailwindcss/typography";
 
 @theme {
-  /* Fonts */
   --font-inter: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-pp-mori: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Deployment Console Palette */
   --color-console-bg: #f8fafc;
   --color-console-surface: #ffffff;
   --color-console-subtle: #f1f5f9;
@@ -24,13 +22,11 @@
   --color-console-primary-soft: #eff6ff;
   --color-console-primary-mid: #dbeafe;
 
-  /* Chart Blue Ramp */
   --color-console-bar-1: #93b4fc;
   --color-console-bar-2: #6092fa;
   --color-console-bar-3: #3b7af6;
   --color-console-bar-4: #2563eb;
 
-  /* Compatibility Semantic Aliases mapped to the Console theme */
   --color-canvas-white: #ffffff;
   --color-midnight-pine: #0f172a;
   --color-forest-link: #2563eb;
@@ -46,11 +42,9 @@
   --color-background-light: #f8fafc;
   --color-outline-variant: #e2e8f0;
 
-  /* Radii */
   --radius-circular: 9999px;
   --radius-soft: 0.75rem;
 
-  /* Animations */
   --animate-fade-in: fade-in 0.25s ease-out both;
   --animate-fade-in-scale: fade-in-scale 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -95,7 +89,6 @@
   }
 }
 
-/* Router transitions */
 .router-view-enter-active,
 .router-view-leave-active {
   transition: opacity 0.18s ease, transform 0.18s ease;
@@ -107,7 +100,6 @@
   transform: translateY(4px);
 }
 
-/* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

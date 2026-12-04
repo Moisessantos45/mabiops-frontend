@@ -10,31 +10,33 @@
         <span
           class="text-[11px] font-semibold uppercase tracking-[0.08em] text-console-muted mb-1"
         >
-          PROYECTOS
+          REPOSITORIOS &amp; WEBHOOKS
         </span>
         <h1
           id="projects-title"
           class="text-2xl sm:text-[28px] font-bold text-console-ink tracking-tight leading-tight"
         >
-          Mis Proyectos
+          Proyectos
         </h1>
         <p class="text-console-muted text-sm mt-1">
-          Gestiona el catálogo, enlaces y estado de publicación de tus proyectos.
+          Administra los repositorios de GitHub, ramas, scripts de despliegue y
+          consulta sus logs.
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
-          @click="isImportModalOpen = true"
-          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-console-text hover:text-console-ink text-xs font-medium transition-colors inline-flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
+          :disabled="loading"
+          @click="getData"
+          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-console-text text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
         >
-          <Upload :size="14" />
-          <span>Importar JSON</span>
+          <RefreshCw :size="14" :class="{ 'animate-spin': loading }" />
+          <span>Recargar</span>
         </button>
 
         <RouterLink
-          to="/admin/form-projects"
+          to="/admin/projects/new"
           class="h-9 px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs"
         >
           <Plus :size="15" />
@@ -43,25 +45,22 @@
       </div>
     </header>
 
-    <!-- Quick summary bar -->
-    <div
-      class="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-fade-in-scale"
-    >
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-fade-in-scale">
       <div
         class="bg-console-surface border border-console-border rounded-2xl p-4 flex items-center justify-between"
       >
         <div class="text-left">
           <span class="text-xs font-medium text-console-muted block">
-            Total visibles
+            Proyectos totales
           </span>
           <span class="text-xl font-bold text-console-ink tracking-tight">
-            {{ projectsBasic.length }}
+            {{ pagination.total || projects.length }}
           </span>
         </div>
         <span
           class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary"
         >
-          Página {{ pagination.page }}
+          Página {{ pagination.page }} / {{ pagination.totalPages }}
         </span>
       </div>
 
@@ -70,13 +69,13 @@
       >
         <div class="text-left">
           <span class="text-xs font-medium text-console-muted block">
-            Registros totales
+            Webhooks activos
           </span>
           <span class="text-xl font-bold text-console-ink tracking-tight">
-            {{ pagination.total || projectsBasic.length }}
+            {{ activeCount }}
           </span>
         </div>
-        <span class="w-2 h-2 rounded-full bg-console-primary"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
       </div>
 
       <div
@@ -84,129 +83,215 @@
       >
         <div class="text-left">
           <span class="text-xs font-medium text-console-muted block">
-            Páginas disponibles
+            Pausados
           </span>
           <span class="text-xl font-bold text-console-ink tracking-tight">
-            {{ pagination.totalPages || 1 }}
+            {{ inactiveCount }}
           </span>
         </div>
-        <span class="w-2 h-2 rounded-full bg-console-primary-mid"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
       </div>
     </div>
 
-    <!-- Empty state -->
     <div
-      v-if="projectsBasic.length === 0"
+      class="bg-console-surface border border-console-border rounded-2xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 animate-fade-in-scale"
+    >
+      <form
+        @submit.prevent="applySearch"
+        class="flex items-center gap-2 flex-1 max-w-md"
+      >
+        <div class="relative flex-1">
+          <Search
+            :size="15"
+            class="text-console-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+          />
+          <input
+            v-model="search"
+            type="search"
+            maxlength="100"
+            placeholder="Filtrar por repo, rama o script..."
+            class="w-full h-9 pl-9 pr-3 text-xs bg-console-bg/70 focus:bg-console-surface border border-console-border focus:border-console-primary focus:ring-2 focus:ring-console-primary/15 rounded-lg text-console-ink placeholder:text-console-faint outline-none transition-all"
+          />
+        </div>
+        <button
+          type="submit"
+          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-ink transition-colors shrink-0"
+        >
+          Buscar
+        </button>
+      </form>
+
+      <div class="flex items-center gap-1.5 bg-console-bg p-1 rounded-xl border border-console-border self-start md:self-auto">
+        <button
+          v-for="tab in statusTabs"
+          :key="tab.value"
+          type="button"
+          @click="statusFilter = tab.value"
+          :class="[
+            'px-3 py-1 rounded-lg text-xs font-medium transition-colors',
+            statusFilter === tab.value
+              ? 'bg-console-surface text-console-ink shadow-2xs'
+              : 'text-console-muted hover:text-console-ink',
+          ]"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="loading && projects.length === 0"
+      class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+    >
+      <div
+        v-for="n in 3"
+        :key="n"
+        class="bg-console-surface border border-console-border rounded-2xl p-5 h-52 animate-pulse flex flex-col justify-between"
+      >
+        <div class="space-y-3">
+          <div class="h-4 w-24 bg-console-subtle rounded-full"></div>
+          <div class="h-5 w-3/4 bg-console-subtle rounded"></div>
+          <div class="h-4 w-1/2 bg-console-subtle rounded"></div>
+        </div>
+        <div class="h-9 w-full bg-console-subtle rounded-lg"></div>
+      </div>
+    </div>
+
+    <div
+      v-else-if="visibleProjects.length === 0"
       class="bg-console-surface border border-console-border rounded-2xl p-12 flex flex-col items-center justify-center text-center gap-3 animate-fade-in"
     >
       <div
         class="w-12 h-12 rounded-xl bg-console-primary-soft text-console-primary flex items-center justify-center"
       >
-        <FolderKanban :size="22" />
+        <FolderGit2 :size="22" />
       </div>
       <div class="max-w-sm">
         <h2 class="text-base font-semibold text-console-ink">
-          Aún no hay proyectos registrados
+          No se encontraron proyectos
         </h2>
         <p class="text-xs text-console-muted mt-1 leading-relaxed">
-          Crea tu primer proyecto o importa un archivo JSON para poblar tu consola.
+          {{
+            search
+              ? "Prueba con otro criterio de búsqueda o limpia el filtro."
+              : "Vincula tu primer repositorio de GitHub para comenzar a desplegar automáticamente."
+          }}
         </p>
       </div>
       <RouterLink
-        to="/admin/form-projects"
+        to="/admin/projects/new"
         class="mt-2 h-9 px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
       >
         <Plus :size="15" />
-        <span>Crear proyecto</span>
+        <span>Vincular repositorio</span>
       </RouterLink>
     </div>
 
-    <!-- Projects grid -->
     <div
       v-else
-      class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-fade-in-scale"
+      class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 animate-fade-in-scale"
     >
       <article
-        v-for="project in projectsBasic"
+        v-for="project in visibleProjects"
         :key="project.id"
-        class="group flex flex-col justify-between bg-console-surface border border-console-border hover:border-console-primary/40 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] hover:shadow-sm transition-all duration-200"
+        class="group flex flex-col justify-between bg-console-surface border border-console-border hover:border-console-primary/40 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] hover:shadow-sm transition-all duration-200 text-left"
       >
         <div class="flex flex-col gap-4">
           <div class="flex items-start justify-between gap-2">
-            <div
-              class="w-10 h-10 rounded-xl overflow-hidden bg-console-primary-soft border border-console-primary-mid shrink-0 flex items-center justify-center"
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border"
+              :class="
+                project.active
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              "
             >
-              <img
-                v-if="project.banner"
-                :src="project.banner"
-                :alt="project.title"
-                class="w-full h-full object-cover"
-                loading="lazy"
-                decoding="async"
-                fetchpriority="low"
-              />
               <span
-                v-else
-                class="text-sm font-bold text-console-primary uppercase"
-              >
-                {{ project.title?.[0] || "P" }}
-              </span>
-            </div>
+                class="w-1.5 h-1.5 rounded-full"
+                :class="project.active ? 'bg-emerald-500' : 'bg-slate-400'"
+              ></span>
+              {{ project.active ? "Activo" : "Pausado" }}
+            </span>
 
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                @click="openFullView(project.slug)"
-                :aria-label="`Compartir ${project.title}`"
-                class="h-7 px-2.5 text-[11px] font-medium text-console-muted hover:text-console-ink hover:bg-console-bg border border-console-border rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
-                title="Compartir"
+            <span class="text-[11px] font-mono text-console-faint">
+              Repo ID #{{ project.repoGithubId }}
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <h2
+              class="text-base font-semibold text-console-ink tracking-tight truncate group-hover:text-console-primary transition-colors"
+              :title="project.repoFullName"
+            >
+              {{ project.repoFullName }}
+            </h2>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs text-console-muted">
+              <span
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-console-primary-soft text-console-primary font-mono text-[11px] font-medium"
               >
-                <ExternalLink :size="12" />
-                <span>Ver</span>
-              </button>
-              <RouterLink
-                :to="{
-                  name: 'admin-form-projects',
-                  query: { slug: project.slug },
-                }"
-                :aria-label="`Editar ${project.title}`"
-                class="w-7 h-7 text-console-muted hover:text-console-primary hover:bg-console-primary-soft border border-console-border hover:border-console-primary-mid rounded-lg transition-colors flex items-center justify-center"
-                title="Editar"
+                <GitBranch :size="12" />
+                {{ project.branch }}
+              </span>
+              <span
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-console-bg border border-console-border text-console-text font-mono text-[11px] truncate max-w-44"
+                :title="project.deployCommand"
               >
-                <FileEdit :size="13" />
-              </RouterLink>
+                <Terminal :size="12" class="text-console-faint shrink-0" />
+                {{ project.deployCommand }}
+              </span>
             </div>
           </div>
 
-          <div class="flex flex-col gap-1 text-left">
-            <h2
-              class="text-sm font-semibold text-console-ink tracking-tight line-clamp-1 group-hover:text-console-primary transition-colors"
-              :title="project.title"
-            >
-              {{ project.title }}
-            </h2>
-            <p class="text-xs text-console-muted leading-relaxed line-clamp-2">
-              Proyecto {{ project.typeProject }} &middot; Creado el
-              {{ project.createdAt }}
-            </p>
+          <div class="text-[11px] text-console-faint flex items-center justify-between">
+            <span>Creado: {{ formatDateTime(project.createdAt) }}</span>
           </div>
         </div>
 
-        <div
-          class="mt-5 pt-4 border-t border-console-border flex flex-col gap-3"
-        >
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <span
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-console-primary-soft text-console-primary text-[11px] font-medium"
+        <div class="mt-5 pt-4 border-t border-console-border flex flex-col gap-2.5">
+          <RouterLink
+            :to="{
+              name: 'admin-project-deployments',
+              params: { id: project.id },
+            }"
+            class="w-full h-9 px-3 rounded-lg bg-console-primary-soft hover:bg-console-primary-mid/70 border border-console-primary-mid text-console-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Rocket :size="14" />
+            <span>Ver despliegues y logs</span>
+          </RouterLink>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              @click="requestStatusToggle(project)"
+              class="h-8 px-2 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-console-text text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors"
+              :title="project.active ? 'Pausar webhook (2FA)' : 'Activar webhook (2FA)'"
             >
-              <span
-                class="w-1.5 h-1.5 rounded-full bg-console-primary shrink-0"
-              ></span>
-              {{ project.typeProject }}
-            </span>
-            <span class="text-console-faint font-mono text-[11px]">
-              {{ project.createdAt }}
-            </span>
+              <Power :size="12" />
+              <span>{{ project.active ? "Pausar" : "Activar" }}</span>
+            </button>
+
+            <RouterLink
+              :to="{
+                name: 'admin-project-edit',
+                params: { id: project.id },
+              }"
+              class="h-8 px-2 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-console-text text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors"
+              title="Editar proyecto (requiere 2FA al guardar)"
+            >
+              <FileEdit :size="12" />
+              <span>Editar</span>
+            </RouterLink>
+
+            <button
+              type="button"
+              @click="requestDelete(project)"
+              class="h-8 px-2 rounded-lg border border-console-border bg-console-surface hover:bg-rose-50 hover:border-rose-200 hover:text-rose-600 text-console-muted text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors"
+              title="Eliminar proyecto (requiere 2FA)"
+            >
+              <Trash2 :size="12" />
+              <span>Eliminar</span>
+            </button>
           </div>
         </div>
       </article>
@@ -220,39 +305,96 @@
       :changePage="changePage"
     />
 
-    <ImportProjectsModal
-      :open="isImportModalOpen"
-      @close="isImportModalOpen = false"
-      @success="getData"
+    <TwoFactorConfirmModal
+      :open="confirmModal.open"
+      :title="confirmModal.title"
+      :description="confirmModal.description"
+      :confirm-label="confirmModal.confirmLabel"
+      :danger="confirmModal.danger"
+      :loading="loading"
+      @close="closeConfirmModal"
+      @confirm="executeProtectedAction"
     />
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import { storeToRefs } from "pinia";
-import { useRouter } from "vue-router";
 import { useToast } from "vue-toastification";
 import {
   FileEdit,
   Plus,
-  Upload,
-  ExternalLink,
-  FolderKanban,
+  RefreshCw,
+  Search,
+  GitBranch,
+  Terminal,
+  Rocket,
+  Power,
+  Trash2,
+  FolderGit2,
 } from "lucide-vue-next";
+import type { Project } from "@/entities/project";
 import useProjectStore from "@/store/project";
 import PageNavigator from "@/components/molecules/PageNavigator.vue";
-import ImportProjectsModal from "@/features/components/ImportProjectsModal.vue";
+import TwoFactorConfirmModal from "@/features/components/TwoFactorConfirmModal.vue";
+import { formatDateTime } from "@/helpers/mappers/formatters";
 
-const router = useRouter();
 const toast = useToast();
 const projectStore = useProjectStore();
-const { projectsBasic, pagination } = storeToRefs(projectStore);
+const { projects, pagination, search, loading, alertMessage } =
+  storeToRefs(projectStore);
 
-const isImportModalOpen = ref(false);
+type StatusFilter = "all" | "active" | "inactive";
+const statusFilter = ref<StatusFilter>("all");
+const statusTabs: { label: string; value: StatusFilter }[] = [
+  { label: "Todos", value: "all" },
+  { label: "Activos", value: "active" },
+  { label: "Pausados", value: "inactive" },
+];
+
+const confirmModal = reactive<{
+  open: boolean;
+  action: "status" | "delete" | null;
+  project: Project | null;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  danger: boolean;
+}>({
+  open: false,
+  action: null,
+  project: null,
+  title: "",
+  description: "",
+  confirmLabel: "Confirmar",
+  danger: false,
+});
+
+const activeCount = computed(
+  () => projects.value.filter((p) => p.active).length,
+);
+const inactiveCount = computed(
+  () => projects.value.filter((p) => !p.active).length,
+);
+
+const visibleProjects = computed(() => {
+  if (statusFilter.value === "active") {
+    return projects.value.filter((p) => p.active);
+  }
+  if (statusFilter.value === "inactive") {
+    return projects.value.filter((p) => !p.active);
+  }
+  return projects.value;
+});
 
 const getData = async () => {
   await projectStore.getProjects();
+};
+
+const applySearch = () => {
+  pagination.value.page = 1;
+  getData();
 };
 
 const changePage = (page: number) => {
@@ -262,20 +404,67 @@ const changePage = (page: number) => {
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
 
-const openFullView = (slug: string) => {
-  const routeData = router.resolve({
-    name: "full-post",
-    params: { slug },
-  });
-  window.open(routeData.href, "_blank", "noopener,noreferrer");
+const requestStatusToggle = (project: Project) => {
+  confirmModal.open = true;
+  confirmModal.action = "status";
+  confirmModal.project = project;
+  confirmModal.title = project.active
+    ? `Pausar ${project.repoFullName}`
+    : `Activar ${project.repoFullName}`;
+  confirmModal.description = project.active
+    ? "Al pausar el proyecto, los webhooks push de GitHub serán ignorados hasta reactivarlo."
+    : "Al activar el proyecto, los webhooks push a esta rama volverán a disparar despliegues.";
+  confirmModal.confirmLabel = project.active
+    ? "Confirmar pausa"
+    : "Confirmar activación";
+  confirmModal.danger = false;
 };
 
-const changeStatus = async (id: number, newStatus: number) => {
-  const result = await projectStore.updateProjectState(id, newStatus);
-  if (result.isSuccess) {
-    toast.success("Estado actualizado correctamente");
-  } else {
-    toast.error("Error al actualizar el estado");
+const requestDelete = (project: Project) => {
+  confirmModal.open = true;
+  confirmModal.action = "delete";
+  confirmModal.project = project;
+  confirmModal.title = `Eliminar ${project.repoFullName}`;
+  confirmModal.description =
+    "Esta acción eliminará el proyecto y su configuración de webhook de forma permanente.";
+  confirmModal.confirmLabel = "Eliminar proyecto";
+  confirmModal.danger = true;
+};
+
+const closeConfirmModal = () => {
+  confirmModal.open = false;
+  confirmModal.action = null;
+  confirmModal.project = null;
+};
+
+const executeProtectedAction = async (code: string) => {
+  if (!confirmModal.project || !confirmModal.action) return;
+
+  const targetId = confirmModal.project.id;
+
+  if (confirmModal.action === "status") {
+    const result = await projectStore.toggleProjectStatus(targetId, code);
+    if (result.isSuccess) {
+      toast.success("Estado del proyecto actualizado correctamente.");
+      closeConfirmModal();
+    } else {
+      toast.error(
+        alertMessage.value.msg || "No se pudo actualizar el estado del proyecto.",
+      );
+    }
+    return;
+  }
+
+  if (confirmModal.action === "delete") {
+    const result = await projectStore.deleteProject(targetId, code);
+    if (result.isSuccess) {
+      toast.success("Proyecto eliminado correctamente.");
+      closeConfirmModal();
+    } else {
+      toast.error(
+        alertMessage.value.msg || "No se pudo eliminar el proyecto.",
+      );
+    }
   }
 };
 

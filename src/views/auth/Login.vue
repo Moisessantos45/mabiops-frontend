@@ -7,7 +7,7 @@
     <meta itemprop="name" content="Iniciar Sesión - MabiOps Console" />
     <meta
       itemprop="description"
-      content="Inicia sesión en MabiOps Console para gestionar proyectos, despliegues y publicaciones."
+      content="Inicia sesión en MabiOps Console para gestionar proyectos, webhooks de GitHub, despliegues y logs."
     />
     <Header />
 
@@ -26,7 +26,7 @@
           <span
             class="text-[11px] font-semibold uppercase tracking-[0.08em] text-console-muted block mb-1"
           >
-            DEVELOPER CONSOLE
+            MABI OPS · DEVELOPER CONSOLE
           </span>
           <h1
             class="font-bold text-2xl text-console-ink tracking-tight leading-tight"
@@ -34,7 +34,8 @@
             Iniciar sesión
           </h1>
           <p class="text-sm text-console-muted mt-1.5 leading-relaxed">
-            Ingresa tus credenciales para acceder a tu espacio de trabajo.
+            Ingresa tus credenciales para administrar despliegues, repositorios
+            y logs en tiempo real.
           </p>
         </div>
 
@@ -92,11 +93,12 @@
             v-if="accountNotVerified"
             class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 space-y-2.5"
           >
-            <p class="font-medium">Tu cuenta aún no ha sido verificada.</p>
+            <p class="font-medium">Tu correo electrónico aún no ha sido verificado.</p>
             <button
               type="button"
+              :disabled="loading"
               @click="resendVerification"
-              class="w-full h-9 px-3 bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium rounded-lg transition-colors"
+              class="w-full h-9 px-3 bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium rounded-lg transition-colors disabled:opacity-60"
             >
               Reenviar correo de verificación
             </button>
@@ -109,7 +111,7 @@
           >
             <Loader2 v-if="loading" class="w-4 h-4 animate-spin" />
             <span>{{
-              loading ? "Iniciando sesión..." : "Iniciar sesión"
+              loading ? "Verificando credenciales..." : "Iniciar sesión"
             }}</span>
             <ArrowRight v-if="!loading" class="w-4 h-4 opacity-85" />
           </button>
@@ -132,41 +134,59 @@ import useAuthStore from "@/store/auth";
 const toast = useToast();
 const router = useRouter();
 const authStore = useAuthStore();
-const { alertMessage, accountNotVerified, loading } = storeToRefs(authStore);
+const { alertMessage, accountNotVerified, requiresTwoFactor, loading } =
+  storeToRefs(authStore);
 
 const email = ref("");
 const password = ref("");
 const showPassword = ref(false);
 
 const handleSubmit = async () => {
-  const result = await authStore.login(email.value, password.value);
+  const result = await authStore.login(email.value.trim(), password.value);
+
   if (!result.isSuccess) {
     toast.error(
       alertMessage.value?.msg ||
-        "Error al iniciar sesión. Por favor, intenta nuevamente.",
+        "Error al iniciar sesión. Verifica tus credenciales.",
     );
     return;
   }
 
+  if (requiresTwoFactor.value) {
+    toast.info("Ingresa tu código 2FA para completar el inicio de sesión.");
+    router.push({ name: "auth-two-factor-login" });
+    return;
+  }
+
   await authStore.getSession();
-  toast.success("¡Inicio de sesión exitoso! Redirigiendo...");
+  toast.success("¡Inicio de sesión exitoso!");
 
   router.push({
-    name: authStore.authData.fullProfile ? "admin-dashboard" : "admin-profile",
+    name:
+      authStore.authData.fullProfile === false
+        ? "admin-profile"
+        : "admin-dashboard",
   });
 };
 
-const resendVerification = () => {
-  authStore.forwardEmailVerification(email.value);
+const resendVerification = async () => {
+  if (!email.value.trim()) {
+    toast.error("Ingresa tu correo electrónico primero.");
+    return;
+  }
+  const result = await authStore.forwardEmailVerification(email.value.trim());
+  if (result.isSuccess) {
+    toast.success(
+      alertMessage.value?.msg || "Correo de verificación reenviado.",
+    );
+  } else {
+    toast.error(
+      alertMessage.value?.msg || "No se pudo reenviar el correo de verificación.",
+    );
+  }
 };
 
 onMounted(() => {
   document.title = "Iniciar Sesión — MabiOps Console";
-  document
-    .querySelector('meta[name="description"]')
-    ?.setAttribute(
-      "content",
-      "Inicia sesión en MabiOps Console para gestionar proyectos, despliegues y publicaciones.",
-    );
 });
 </script>

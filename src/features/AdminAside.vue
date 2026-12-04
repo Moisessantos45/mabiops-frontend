@@ -20,7 +20,7 @@
             MabiOps Console
           </span>
           <span class="text-[11px] font-medium text-console-muted leading-tight">
-            Developer
+            Deployment Ops
           </span>
         </div>
       </RouterLink>
@@ -38,13 +38,12 @@
     <nav class="flex flex-col gap-1 flex-1 px-3 py-3 overflow-y-auto">
       <RouterLink
         to="/admin"
-        @click="$emit('close')"
         v-slot="{ isExactActive }"
         custom
       >
         <a
           href="/admin"
-          @click.prevent="$router.push('/admin'); $emit('close')"
+          @click.prevent="navigate('/admin')"
           :class="[
             'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-colors duration-150',
             isExactActive
@@ -62,13 +61,12 @@
 
       <RouterLink
         to="/admin/projects"
-        @click="$emit('close')"
         v-slot="{ isActive }"
         custom
       >
         <a
           href="/admin/projects"
-          @click.prevent="$router.push('/admin/projects'); $emit('close')"
+          @click.prevent="navigate('/admin/projects')"
           :class="[
             'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-colors duration-150',
             isActive
@@ -80,43 +78,41 @@
             class="w-1.5 h-1.5 rounded-full shrink-0 transition-colors"
             :class="isActive ? 'bg-console-primary' : 'bg-slate-300'"
           ></span>
-          <span class="whitespace-nowrap truncate">Proyectos</span>
+          <span class="whitespace-nowrap truncate">Proyectos &amp; Deploys</span>
         </a>
       </RouterLink>
 
       <RouterLink
-        to="/admin/posts"
-        @click="$emit('close')"
-        v-slot="{ isActive }"
+        to="/admin/projects/new"
+        v-slot="{ isExactActive }"
         custom
       >
         <a
-          href="/admin/posts"
-          @click.prevent="$router.push('/admin/posts'); $emit('close')"
+          href="/admin/projects/new"
+          @click.prevent="navigate('/admin/projects/new')"
           :class="[
             'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-colors duration-150',
-            isActive
+            isExactActive
               ? 'bg-console-primary-soft text-console-ink font-semibold'
               : 'text-console-muted hover:text-console-ink hover:bg-console-bg font-medium',
           ]"
         >
           <span
             class="w-1.5 h-1.5 rounded-full shrink-0 transition-colors"
-            :class="isActive ? 'bg-console-primary' : 'bg-slate-300'"
+            :class="isExactActive ? 'bg-console-primary' : 'bg-slate-300'"
           ></span>
-          <span class="whitespace-nowrap truncate">Posts</span>
+          <span class="whitespace-nowrap truncate">Vincular Repositorio</span>
         </a>
       </RouterLink>
 
       <RouterLink
-        to="/admin/streams"
-        @click="$emit('close')"
+        to="/admin/profile"
         v-slot="{ isActive }"
         custom
       >
         <a
-          href="/admin/streams"
-          @click.prevent="$router.push('/admin/streams'); $emit('close')"
+          href="/admin/profile"
+          @click.prevent="navigate('/admin/profile')"
           :class="[
             'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-colors duration-150',
             isActive
@@ -128,12 +124,14 @@
             class="w-1.5 h-1.5 rounded-full shrink-0 transition-colors"
             :class="isActive ? 'bg-console-primary' : 'bg-slate-300'"
           ></span>
-          <span class="whitespace-nowrap truncate">Streams</span>
+          <span class="whitespace-nowrap truncate">Seguridad &amp; Perfil</span>
         </a>
       </RouterLink>
     </nav>
 
-    <div class="mt-auto px-3 py-3 border-t border-console-border flex flex-col gap-1">
+    <div
+      class="mt-auto px-3 py-3 border-t border-console-border flex flex-col gap-1"
+    >
       <RouterLink
         to="/admin/profile"
         @click="$emit('close')"
@@ -157,17 +155,25 @@
         class="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-xs font-medium text-console-faint"
       >
         <HelpCircle class="w-4 h-4 shrink-0" stroke-width="1.8" />
-        <span class="whitespace-nowrap">Ayuda</span>
+        <span class="whitespace-nowrap">Webhook API v1</span>
       </div>
     </div>
   </aside>
 </template>
 
 <script setup lang="ts">
+import { useRouter } from "vue-router";
 import { Settings, LogOut, HelpCircle, X } from "lucide-vue-next";
 
-defineEmits<{
+const router = useRouter();
+
+const emit = defineEmits<{
   (e: "logout"): void;
   (e: "close"): void;
 }>();
+
+const navigate = (path: string) => {
+  router.push(path);
+  emit("close");
+};
 </script>

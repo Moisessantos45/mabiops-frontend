@@ -1,57 +1,18 @@
 interface User {
-  id?: number;
-  name: string;
+  id: number;
+  firstName: string;
   lastName: string;
-  cvLink: string;
-  linkedinLink: string;
-  githubLink: string;
-  socialLinks: {
-    type: string;
-    url: string;
-  }[];
-  description: string;
-  authId: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface UserDashboardMetrics {
-  totalPosts: number;
-  totalCollaborations: number;
-  totalLikes: number;
-  totalComments: number;
-}
-
-interface UserBasicInfo {
-  userId: number;
-  avatar: string;
+  email: string;
+  phone: string;
 }
 
 const initialUserState: User = {
-  id: undefined,
-  name: "",
+  id: 0,
+  firstName: "",
   lastName: "",
-  cvLink: "",
-  linkedinLink: "",
-  githubLink: "",
-  socialLinks: [],
-  description: "",
-  authId: -1,
-  createdAt: "",
-  updatedAt: "",
+  email: "",
+  phone: "",
 };
 
-const initialUserDashboardMetrics: UserDashboardMetrics = {
-  totalPosts: 0,
-  totalCollaborations: 0,
-  totalLikes: 0,
-  totalComments: 0,
-};
-
-export {
-  type User,
-  type UserDashboardMetrics,
-  type UserBasicInfo,
-  initialUserState,
-  initialUserDashboardMetrics,
-};
+export { initialUserState };
+export type { User };

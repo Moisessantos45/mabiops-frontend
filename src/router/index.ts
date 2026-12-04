@@ -24,31 +24,39 @@ const router = createRouter({
           path: "projects",
           name: "admin-projects",
           component: () => import("../views/admin/ProjectsView.vue"),
-          meta: { title: "Mis Proyectos" },
+          meta: { title: "Proyectos" },
+        },
+        {
+          path: "projects/new",
+          name: "admin-project-new",
+          component: () => import("../views/admin/ProjectFormView.vue"),
+          meta: { title: "Nuevo Proyecto" },
+        },
+        {
+          path: "projects/:id/edit",
+          name: "admin-project-edit",
+          component: () => import("../views/admin/ProjectFormView.vue"),
+          meta: { title: "Editar Proyecto" },
+        },
+        {
+          path: "projects/:id/deployments",
+          name: "admin-project-deployments",
+          component: () => import("../views/admin/ProjectDeploymentsView.vue"),
+          meta: { title: "Despliegues y Logs" },
         },
         {
           path: "form-projects",
           name: "admin-form-projects",
           component: () => import("../views/admin/ProjectFormView.vue"),
-          meta: { title: "Mi Proyecto" },
+          meta: { title: "Proyecto" },
         },
         {
           path: "profile",
           name: "admin-profile",
           component: () => import("../views/admin/ProfileView.vue"),
-          meta: { title: "Perfil", requiresProfile: true },
-        }
+          meta: { title: "Mi Cuenta", requiresProfile: true },
+        },
       ],
-    },
-    {
-      path: "/full",
-      name: "full",
-      component: () => import("../views/FullView.vue"),
-    },
-    {
-      path: "/full/:slug",
-      name: "full-post",
-      component: () => import("../views/FullView.vue"),
     },
     {
       path: "/auth/2fa",
@@ -69,6 +77,7 @@ const router = createRouter({
       path: "/generate-two-factor",
       name: "generate-two-factor",
       component: () => import("../views/auth/TwoFactor.vue"),
+      meta: { requiresAuth: true },
     },
     {
       path: "/:catchAll(.*)",
@@ -78,32 +87,39 @@ const router = createRouter({
   scrollBehavior(_, __, savedPosition) {
     if (savedPosition) {
       return savedPosition;
-    } else {
-      return { top: 0 };
     }
+    return { top: 0 };
   },
 });
 
-router.beforeEach(async (to, _) => {
+router.beforeEach(async (to) => {
   const authStore = useAuthStore();
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
-  const profileIncomplete =
-    authStore.authenticated && authStore.authData?.fullProfile === false;
+
+  if (requiresAuth && authStore.requiresTwoFactor) {
+    return { name: "auth-two-factor-login" };
+  }
 
   if (requiresAuth && !authStore.loading && !authStore.authenticated) {
     await authStore.getSession();
   }
 
-  if (requiresAuth && !authStore.authenticated) {
-    return { path: "/" };
+  if (requiresAuth && (!authStore.authenticated || authStore.requiresTwoFactor)) {
+    return authStore.requiresTwoFactor
+      ? { name: "auth-two-factor-login" }
+      : { name: "login" };
   }
 
-  if (
-    authStore.authenticated &&
-    (to.name === "login" ||
-      to.name === "register" ||
-      to.name === "auth-two-factor-login")
-  ) {
+  if (to.name === "auth-two-factor-login") {
+    if (authStore.authenticated && !authStore.requiresTwoFactor) {
+      return { name: "admin-dashboard" };
+    }
+    if (!authStore.requiresTwoFactor) {
+      return { name: "login" };
+    }
+  }
+
+  if (authStore.authenticated && to.name === "login") {
     return {
       name:
         authStore.authData?.fullProfile === false
@@ -112,7 +128,14 @@ router.beforeEach(async (to, _) => {
     };
   }
 
-  if (profileIncomplete && to.name !== "admin-profile") {
+  const profileIncomplete =
+    authStore.authenticated && authStore.authData?.fullProfile === false;
+
+  if (
+    profileIncomplete &&
+    to.name !== "admin-profile" &&
+    to.name !== "generate-two-factor"
+  ) {
     return { name: "admin-profile" };
   }
 });

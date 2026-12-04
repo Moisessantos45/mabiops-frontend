@@ -1,15 +1,18 @@
 import type { Auth } from "@/entities/auth";
-import { getNumber, getString } from "./formatters";
+import { getBoolean, getNumber, getString } from "./formatters";
 
 const authMapper = (data: Record<string, unknown>): Auth => {
   return {
     id: getNumber(data.id),
     email: getString(data.email),
-    twoFactorEnabled: data.two_factor_enabled?.toString() === "true",
-    firstSession: data.first_session?.toString() === "true",
-    fullProfile: data.full_profile?.toString() === "true",
-    emailConfirmed: data.email_confirmed?.toString() === "true",
+    twoFactorEnabled: getBoolean(data.two_factor_enabled),
+    firstSession: getBoolean(data.first_session),
+    fullProfile: getBoolean(data.full_profile, true),
+    emailConfirmed: getBoolean(data.email_confirmed),
+    active: getBoolean(data.active, true),
     token: getString(data.token),
+    createdAt: getString(data.created_at),
+    updatedAt: getString(data.updated_at),
   };
 };
 
@@ -20,6 +23,7 @@ const authToJson = (auth: Partial<Auth>) => ({
   first_session: auth.firstSession,
   full_profile: auth.fullProfile,
   email_confirmed: auth.emailConfirmed,
+  active: auth.active,
   token: auth.token,
 });
 

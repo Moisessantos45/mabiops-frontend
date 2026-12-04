@@ -1,14 +1,40 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
 import type { AlertState } from "@/entities/alertState";
+import {
+  type Auth,
+  type TotpSetup,
+  initialAuthState,
+  initialTotpSetup,
+} from "@/entities/auth";
 import { apiAuth } from "@/services/api";
-import { type Auth, initialAuthState } from "@/entities/auth";
 import { authMapper } from "@/helpers/mappers/auth";
 import { useApiResult } from "@/composables/useApiResult";
 
 type LoginFlowResult =
-  | { status: "AUTHENTICATED"; token: string }
+  | { status: "AUTHENTICATED"; token: string; auth: Auth }
   | { status: "PENDING_2FA" };
+
+const PENDING_2FA_STORAGE_KEY = "mabiops_pending_2fa";
+
+const readPendingTwoFactor = (): boolean => {
+  try {
+    return sessionStorage.getItem(PENDING_2FA_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const writePendingTwoFactor = (pending: boolean) => {
+  try {
+    if (pending) {
+      sessionStorage.setItem(PENDING_2FA_STORAGE_KEY, "1");
+    } else {
+      sessionStorage.removeItem(PENDING_2FA_STORAGE_KEY);
+    }
+  } catch {
+  }
+};
 
 const useAuthStore = defineStore("auth", () => {
   const { exec, loading } = useApiResult();
@@ -16,13 +42,16 @@ const useAuthStore = defineStore("auth", () => {
   const alertMessage = ref<AlertState>({ error: false, msg: "" });
   const authData = ref<Auth>(structuredClone(initialAuthState));
   const accountNotVerified = ref(false);
-  const requiresTwoFactor = ref(false);
-  const totpData = ref({ uri: "", secret: "" });
-  const email = ref("");
-  const password = ref("");
+  const requiresTwoFactor = ref(readPendingTwoFactor());
+  const totpData = ref<TotpSetup>(structuredClone(initialTotpSetup));
   const token = ref("");
   const suppressAutoRefresh = ref(false);
   let sessionRequest: Promise<void> | null = null;
+
+  const setPendingTwoFactor = (pending: boolean) => {
+    requiresTwoFactor.value = pending;
+    writePendingTwoFactor(pending);
+  };
 
   const setAuthenticated = (value: boolean) => {
     authenticated.value = value;
@@ -58,6 +87,17 @@ const useAuthStore = defineStore("auth", () => {
     }, 5000);
   };
 
+  const clearAuthData = (keepPendingTwoFactor = false) => {
+    authData.value = structuredClone(initialAuthState);
+    authenticated.value = false;
+    token.value = "";
+    accountNotVerified.value = false;
+    totpData.value = structuredClone(initialTotpSetup);
+    if (!keepPendingTwoFactor) {
+      setPendingTwoFactor(false);
+    }
+  };
+
   const getRefreshToken = async () => {
     let refreshedToken = "";
     await exec(
@@ -71,21 +111,21 @@ const useAuthStore = defineStore("auth", () => {
         ),
       {
         mapper: (res) => {
-          const extractedData = res.data.data ?? null;
+          const extractedData = res.data?.data ?? null;
           if (!extractedData || !extractedData.token) {
             throw new Error(
               "Error al refrescar el token. Por favor, intenta de nuevo.",
             );
           }
 
-          return extractedData.token.toString() ?? "";
+          return extractedData.token.toString();
         },
         onSuccess: (mappedData) => {
           authData.value.token = mappedData;
           token.value = mappedData;
           refreshedToken = mappedData;
         },
-        onError: (_) => {
+        onError: () => {
           authenticated.value = false;
         },
       },
@@ -102,6 +142,11 @@ const useAuthStore = defineStore("auth", () => {
     if (sessionRequest) return sessionRequest;
 
     sessionRequest = (async () => {
+      if (requiresTwoFactor.value && !getToken()) {
+        authenticated.value = false;
+        return;
+      }
+
       if (suppressAutoRefresh.value && !getToken()) {
         return;
       }
@@ -110,23 +155,31 @@ const useAuthStore = defineStore("auth", () => {
         try {
           await getRefreshToken();
         } catch {
-          clearAuthData();
+          clearAuthData(requiresTwoFactor.value);
           return;
         }
       }
 
       await exec(() => apiAuth.get("/auth/session"), {
         mapper: (res) => {
-          const extractedData = res.data.data ?? null;
+          const extractedData = res.data?.data ?? null;
           return extractedData ? authMapper(extractedData) : null;
         },
         onSuccess: (mappedData) => {
           if (mappedData) {
-            authData.value = mappedData;
+            const currentToken = getToken();
+            authData.value = {
+              ...mappedData,
+              token: mappedData.token || currentToken,
+            };
             authenticated.value = true;
+            setPendingTwoFactor(false);
           } else {
             authenticated.value = false;
           }
+        },
+        onError: () => {
+          authenticated.value = false;
         },
       });
     })();
@@ -138,113 +191,14 @@ const useAuthStore = defineStore("auth", () => {
     }
   };
 
-  const register = async (email: string, password: string) => {
-    return await exec(
-      () => apiAuth.post("/auth/register", { email, password }),
-      {
-        mapper: (res) => res.data.message ?? "Registro exitoso...",
-        onSuccess: (msg) => {
-          alertMessage.value = { error: false, msg };
-        },
-        onError: (errorMsg) => {
-          alertMessage.value = { error: true, msg: errorMsg.msg };
-        },
-      },
-    );
-    clearAlert();
-  };
-
-  const forwardEmailVerification = async (email: string) => {
-    await exec(
-      () =>
-        apiAuth.post("/auth/forward-email-verification", {
-          email,
-        }),
-      {
-        mapper: (res) =>
-          res.data.message ?? "Correo de verificación reenviado...",
-        onSuccess: (msg) => {
-          alertMessage.value = { error: false, msg };
-        },
-        onError: (errorMsg) => {
-          alertMessage.value = { error: true, msg: errorMsg.msg };
-        },
-      },
-    );
-
-    clearAlert();
-  };
-
-  const verifyAccount = async (token: string) => {
-    await exec(
-      () =>
-        apiAuth.get(`/auth/confirm-account`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      {
-        mapper: (res) =>
-          res.data.message ?? "Cuenta verificada exitosamente...",
-        onSuccess: (msg) => {
-          alertMessage.value = { error: false, msg };
-        },
-        onError: (errorMsg) => {
-          alertMessage.value = { error: true, msg: errorMsg.msg };
-        },
-      },
-    );
-
-    clearAlert();
-  };
-
-  const generateTwoFactor = async () => {
-    return await exec(() => apiAuth.patch("/auth/enable-two-factor"), {
-      mapper: (res) => {
-        const extractedData = res.data.data ?? null;
-        if (!extractedData || !extractedData.uri || !extractedData.secret) {
-          throw new Error(
-            "Error al generar datos de autenticación de dos factores. Por favor, intenta de nuevo.",
-          );
-        }
-        return {
-          uri: extractedData.uri.toString(),
-          secret: extractedData.secret.toString(),
-        };
-      },
-      onSuccess: (data) => {
-        totpData.value.uri = data.uri;
-        totpData.value.secret = data.secret;
-      },
-      onError: (errorMsg) => {
-        alertMessage.value = { error: true, msg: errorMsg.msg };
-      },
-    });
-  };
-
-  const verifyTwoFactor = async (code: string) => {
-    return await exec(
-      () => apiAuth.post("/auth/verify-two-factor", { code: code.toString() }),
-      {
-        mapper: (res) =>
-          res.data.message ??
-          "Autenticación de dos factores verificada exitosamente.",
-        onSuccess: (msg) => {
-          alertMessage.value = { error: false, msg };
-        },
-        onError: (errorMsg) => {
-          alertMessage.value = { error: true, msg: errorMsg.msg };
-        },
-      },
-    );
-  };
-
   const login = async (email: string, password: string) => {
     accountNotVerified.value = false;
-    requiresTwoFactor.value = false;
+    setPendingTwoFactor(false);
 
     return await exec(() => apiAuth.post("/auth/login", { email, password }), {
       mapper: (res) => {
         const isPendingTwoFactor =
-          res.status === 202 && res.data?.code === "PENDING_2FA";
+          res.status === 202 || res.data?.code === "PENDING_2FA";
 
         if (isPendingTwoFactor) {
           return { status: "PENDING_2FA" } as LoginFlowResult;
@@ -253,7 +207,7 @@ const useAuthStore = defineStore("auth", () => {
         const extractedData = res.data?.data ?? null;
         const accessToken = extractedData?.token?.toString() ?? "";
 
-        if (!accessToken) {
+        if (!extractedData || !accessToken) {
           throw new Error(
             "Error al iniciar sesión. Por favor, intenta de nuevo.",
           );
@@ -262,65 +216,106 @@ const useAuthStore = defineStore("auth", () => {
         return {
           status: "AUTHENTICATED",
           token: accessToken,
+          auth: authMapper(extractedData),
         } as LoginFlowResult;
       },
       onSuccess: (mappedData) => {
         if (mappedData.status === "PENDING_2FA") {
-          clearAuthData();
-          requiresTwoFactor.value = true;
+          clearAuthData(true);
+          setPendingTwoFactor(true);
+          suppressAutoRefresh.value = true;
           alertMessage.value = {
             error: false,
-            msg: "Verificación 2FA pendiente.",
+            msg: "Se requiere verificación de dos factores.",
           };
           return;
         }
 
+        authData.value = mappedData.auth;
         setToken(mappedData.token);
         authenticated.value = true;
         suppressAutoRefresh.value = false;
-        requiresTwoFactor.value = false;
+        setPendingTwoFactor(false);
         alertMessage.value = {
           error: false,
           msg: "Inicio de sesión exitoso.",
         };
       },
       onError: (errorMsg) => {
+        const isNotVerified =
+          errorMsg.status === 403 && errorMsg.code === "EMAIL_NOT_VERIFIED";
         alertMessage.value = {
           error: true,
-          msg:
-            errorMsg.status === 403 && errorMsg.code === "EMAIL_NOT_VERIFIED"
-              ? "EMAIL_NOT_VERIFIED"
-              : errorMsg.msg,
+          msg: isNotVerified ? "Correo no verificado." : errorMsg.msg,
         };
-        accountNotVerified.value =
-          errorMsg.status === 403 && errorMsg.code === "EMAIL_NOT_VERIFIED";
-        requiresTwoFactor.value = false;
+        accountNotVerified.value = isNotVerified;
+        setPendingTwoFactor(false);
       },
     });
   };
 
   const verifyLoginTwoFactor = async (code: string) => {
-    return await exec(() => apiAuth.post("/auth/2fa/verify", { code }), {
+    return await exec(
+      () =>
+        apiAuth.post(
+          "/auth/2fa/verify",
+          { code: code.trim() },
+          { withCredentials: true },
+        ),
+      {
+        mapper: (res) => {
+          const extractedData = res.data?.data ?? null;
+          const accessToken = extractedData?.token?.toString() ?? "";
+
+          if (!extractedData || !accessToken) {
+            throw new Error(
+              "Error al verificar el código 2FA. Por favor, intenta de nuevo.",
+            );
+          }
+
+          return {
+            token: accessToken,
+            auth: authMapper(extractedData),
+          };
+        },
+        onSuccess: ({ token: accessToken, auth }) => {
+          authData.value = auth;
+          setToken(accessToken);
+          authenticated.value = true;
+          suppressAutoRefresh.value = false;
+          setPendingTwoFactor(false);
+          alertMessage.value = {
+            error: false,
+            msg: "Código 2FA verificado correctamente.",
+          };
+        },
+        onError: (errorMsg) => {
+          alertMessage.value = { error: true, msg: errorMsg.msg };
+        },
+      },
+    );
+  };
+
+  const enableTwoFactor = async () => {
+    return await exec(() => apiAuth.post("/auth/2fa/enable"), {
       mapper: (res) => {
         const extractedData = res.data?.data ?? null;
-        const accessToken = extractedData?.token?.toString() ?? "";
-
-        if (!accessToken) {
+        if (!extractedData || !extractedData.uri || !extractedData.secret) {
           throw new Error(
-            "Error al verificar el código 2FA. Por favor, intenta de nuevo.",
+            "Error al habilitar la autenticación de dos factores.",
           );
         }
-
-        return accessToken;
+        return {
+          uri: extractedData.uri.toString(),
+          secret: extractedData.secret.toString(),
+        } as TotpSetup;
       },
-      onSuccess: (accessToken) => {
-        setToken(accessToken);
-        authenticated.value = true;
-        suppressAutoRefresh.value = false;
-        requiresTwoFactor.value = false;
+      onSuccess: (data) => {
+        totpData.value = data;
+        authData.value.twoFactorEnabled = true;
         alertMessage.value = {
           error: false,
-          msg: "Código 2FA verificado correctamente.",
+          msg: "2FA habilitado exitosamente.",
         };
       },
       onError: (errorMsg) => {
@@ -330,13 +325,48 @@ const useAuthStore = defineStore("auth", () => {
   };
 
   const disableTwoFactor = async () => {
-    return await exec(() => apiAuth.patch("/auth/disable-two-factor"), {
+    return await exec(() => apiAuth.post("/auth/2fa/disable"), {
       mapper: (res) =>
-        res.data.message ?? "Autenticación de dos factores deshabilitada.",
+        res.data?.message ?? "2FA deshabilitado exitosamente.",
       onSuccess: (msg) => {
         alertMessage.value = { error: false, msg };
-        totpData.value = { uri: "", secret: "" };
+        totpData.value = structuredClone(initialTotpSetup);
+        authData.value.twoFactorEnabled = false;
       },
+      onError: (errorMsg) => {
+        alertMessage.value = { error: true, msg: errorMsg.msg };
+      },
+    });
+  };
+
+  const forwardEmailVerification = async (email: string) => {
+    const result = await exec(
+      () =>
+        apiAuth.post("/auth/forward-email-verification", {
+          email,
+        }),
+      {
+        mapper: (res) =>
+          res.data?.message ?? "Correo de verificación reenviado exitosamente.",
+        onSuccess: (msg) => {
+          alertMessage.value = { error: false, msg };
+        },
+        onError: (errorMsg) => {
+          alertMessage.value = { error: true, msg: errorMsg.msg };
+        },
+      },
+    );
+
+    clearAlert();
+    return result;
+  };
+
+  const verifyEmail = async (email: string) => {
+    return await exec(() => apiAuth.post("/auth/verify-email", { email }), {
+      mapper: (res) => ({
+        message: res.data?.message ?? "",
+        exist: Boolean(res.data?.data?.exist),
+      }),
       onError: (errorMsg) => {
         alertMessage.value = { error: true, msg: errorMsg.msg };
       },
@@ -350,15 +380,17 @@ const useAuthStore = defineStore("auth", () => {
           withCredentials: true,
         }),
       {
-        mapper: () => "Logout exitoso.",
-        onSuccess: (_) => {
+        mapper: () => "Sesión cerrada exitosamente.",
+        onSuccess: () => {
           suppressAutoRefresh.value = true;
-          clearAuthData();
+          clearAuthData(false);
         },
-        onError: (_) => {
+        onError: () => {
+          suppressAutoRefresh.value = true;
+          clearAuthData(false);
           alertMessage.value = {
             error: true,
-            msg: "Hubo un error al cerrar sesión. Por favor, inténtalo de nuevo.",
+            msg: "Hubo un error al cerrar sesión en el servidor.",
           };
         },
       },
@@ -370,8 +402,8 @@ const useAuthStore = defineStore("auth", () => {
   const forgotPassword = async (email: string) => {
     return await exec(() => apiAuth.post("/auth/forgot-password", { email }), {
       mapper: (res) =>
-        res.data.message ??
-        "Se ha enviado un correo con un enlace para restablecer tu contraseña.",
+        res.data?.message ??
+        "Se ha enviado un correo para restablecer tu contraseña.",
       onSuccess: (msg) => {
         alertMessage.value = { error: false, msg };
       },
@@ -381,20 +413,20 @@ const useAuthStore = defineStore("auth", () => {
     });
   };
 
-  const resetPassword = async (token: string, newPassword: string) => {
+  const resetPassword = async (recoveryToken: string, newPassword: string) => {
     return await exec(
       () =>
         apiAuth.patch(
           "/auth/reset-password",
           { new_password: newPassword },
           {
-            headers: { Authorization: `Bearer ${token}` },
+            headers: { Authorization: `Bearer ${recoveryToken}` },
           },
         ),
       {
         mapper: (res) =>
-          res.data.message ??
-          "Contraseña restablecida exitosamente. Ahora puedes iniciar sesión.",
+          res.data?.message ??
+          "Contraseña restablecida exitosamente. Ya puedes iniciar sesión.",
         onSuccess: (msg) => {
           alertMessage.value = { error: false, msg };
         },
@@ -417,7 +449,7 @@ const useAuthStore = defineStore("auth", () => {
         }),
       {
         mapper: (res) =>
-          res.data.message ?? "Contraseña actualizada exitosamente.",
+          res.data?.message ?? "Contraseña actualizada exitosamente.",
         onSuccess: (msg) => {
           alertMessage.value = { error: false, msg };
         },
@@ -426,14 +458,6 @@ const useAuthStore = defineStore("auth", () => {
         },
       },
     );
-  };
-
-  const clearAuthData = () => {
-    authData.value = { ...initialAuthState };
-    authenticated.value = false;
-    token.value = "";
-    requiresTwoFactor.value = false;
-    accountNotVerified.value = false;
   };
 
   return {
@@ -445,22 +469,19 @@ const useAuthStore = defineStore("auth", () => {
     alertMessage,
     authenticated,
     token,
-    email,
-    password,
     setAuthenticated,
+    setPendingTwoFactor,
     setAlertMessage,
     setToken,
     getToken,
     getSession,
     getHeaders,
     getRefreshToken,
-    register,
     forwardEmailVerification,
-    verifyAccount,
-    generateTwoFactor,
-    verifyTwoFactor,
-    verifyLoginTwoFactor,
+    verifyEmail,
+    enableTwoFactor,
     disableTwoFactor,
+    verifyLoginTwoFactor,
     login,
     logout,
     forgotPassword,

@@ -1,56 +1,67 @@
-import type { Project } from "@/entities/project";
-import { serializeToJson } from "./parse";
-import { getDateToString, getNumber, getString } from "./formatters";
+import type { Project, ProjectForm } from "@/entities/project";
+import { getBoolean, getNumber, getString } from "./formatters";
 
 const mapperProject = (data: Record<string, unknown>): Project => {
   return {
     id: getNumber(data.id),
-    slug: getString(data.slug),
-    title: getString(data.title),
-    typeProject: getString(data.type_project),
-    description: getString(data.description),
-    technologies: serializeToJson<string>(data.technologies, []),
-    characteristics: serializeToJson<string>(data.characteristics, []),
-    learning: serializeToJson<string>(data.learning, []),
-    banner: getString(data.banner),
-    images: serializeToJson<string>(data.images, []),
-    link: getString(data.link),
-    createdAt: getDateToString(data.created_at),
-    linkFrontend: serializeToJson<string>(data.link_frontend, []),
-    linkBackend: serializeToJson<string>(data.link_backend, []),
-    stateId: getNumber(data.state_id),
-    counterLikes: getNumber(data.counter_likes),
+    authId: getNumber(data.auth_id),
+    repoGithubId: getNumber(data.repo_github_id),
+    repoFullName: getString(data.repo_full_name),
+    branch: getString(data.branch),
+    deployCommand: getString(data.deploy_command),
+    active: getBoolean(data.active, true),
+    createdAt: getString(data.created_at),
+    updatedAt: getString(data.updated_at),
   };
 };
 
-const mapperProjectBasic = (data: Record<string, unknown>) => {
+const projectToForm = (project: Project): ProjectForm => {
   return {
-    id: getNumber(data.id),
-    slug: getString(data.slug),
-    title: getString(data.title),
-    typeProject: getString(data.type_project),
-    banner: getString(data.banner),
-    stateId: getNumber(data.state_id),
-    createdAt: getDateToString(data.created_at),
+    id: project.id,
+    repoGithubId: project.repoGithubId ? String(project.repoGithubId) : "",
+    repoFullName: project.repoFullName,
+    branch: project.branch,
+    deployCommand: project.deployCommand,
+    active: project.active,
   };
 };
 
-const mapToJsonProject = (project: Project): Record<string, unknown> => {
+const mapToJsonCreateProject = (
+  project: ProjectForm,
+): Record<string, unknown> => {
   return {
-    title: project.title,
-    type_project: project.typeProject,
-    description: project.description,
-    technologies: project.technologies,
-    characteristics: project.characteristics,
-    learning: project.learning,
-    banner: project.banner,
-    images: project.images,
-    link: project.link,
-    created_at: project.createdAt,
-    link_frontend: project.linkFrontend,
-    link_backend: project.linkBackend,
-    state_id: project.stateId,
+    repo_github_id: Number(project.repoGithubId),
+    repo_full_name: project.repoFullName.trim(),
+    branch: project.branch.trim(),
+    deploy_command: project.deployCommand.trim(),
+    active: project.active,
   };
 };
 
-export { mapperProject, mapperProjectBasic, mapToJsonProject };
+const mapToJsonUpdateProject = (
+  project: ProjectForm,
+  code: string,
+): Record<string, unknown> => {
+  const payload: Record<string, unknown> = {
+    code: code.trim(),
+  };
+
+  if (project.repoFullName.trim()) {
+    payload.repo_full_name = project.repoFullName.trim();
+  }
+  if (project.branch.trim()) {
+    payload.branch = project.branch.trim();
+  }
+  if (project.deployCommand.trim()) {
+    payload.deploy_command = project.deployCommand.trim();
+  }
+
+  return payload;
+};
+
+export {
+  mapperProject,
+  projectToForm,
+  mapToJsonCreateProject,
+  mapToJsonUpdateProject,
+};

@@ -1,437 +1,423 @@
 <template>
-  <div
-    class="w-full max-w-7xl mx-auto flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 select-none"
-  >
-    <!-- Header row matching Deployment Console template -->
-    <header
-      class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 animate-fade-in-scale"
-    >
+  <div class="w-full max-w-7xl mx-auto flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 select-none">
+    <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 animate-fade-in-scale">
       <div class="flex flex-col text-left">
-        <span
-          class="text-[11px] font-semibold uppercase tracking-[0.08em] text-console-muted mb-1"
-        >
-          DEVELOPER &middot; {{ currentDate || "Hoy" }}
+        <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-console-muted mb-1">
+          DEVELOPER &middot; {{ currentDate }}
         </span>
-        <h1
-          class="text-console-ink font-bold text-2xl sm:text-[28px] tracking-tight leading-tight"
-        >
-          MabiOps Console
+        <h1 class="text-console-ink font-bold text-2xl sm:text-[28px] tracking-tight leading-tight">
+          Deployment Console
         </h1>
         <p class="text-sm text-console-muted mt-1.5 max-w-2xl leading-relaxed">
-          Supervisa el estado de tus proyectos, entregas recientes, progreso de
-          actividades y tareas diarias desde una sola vista.
+          Supervisa tus repositorios vinculados, estado de despliegues, commits
+          recientes, tiempos de ejecución y logs en tiempo real.
         </p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <button
-          type="button"
-          @click="compareMode = !compareMode"
-          :class="[
-            'h-9 px-3.5 rounded-lg border text-xs font-medium transition-colors inline-flex items-center gap-2',
-            compareMode
-              ? 'border-console-primary-mid bg-console-primary-soft text-console-primary'
-              : 'border-console-border bg-console-surface text-console-text hover:bg-console-bg',
-          ]"
-        >
-          <span>Comparar</span>
+        <button type="button" :disabled="isRefreshing" @click="refreshDashboard"
+          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text inline-flex items-center gap-1.5 transition-colors disabled:opacity-60">
+          <RefreshCw class="w-3.5 h-3.5 text-console-muted" :class="{ 'animate-spin': isRefreshing }" />
+          <span>Actualizar</span>
         </button>
 
-        <button
-          type="button"
-          @click="cycleRange"
-          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text inline-flex items-center gap-1.5 transition-colors"
-        >
-          <span>{{ selectedRange }}</span>
+        <button type="button" @click="cycleRange"
+          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text inline-flex items-center gap-1.5 transition-colors">
+          <span>{{ selectedRangeLabel }}</span>
           <ChevronDown class="w-3.5 h-3.5 text-console-muted" />
         </button>
 
-        <RouterLink
-          to="/admin/profile"
-          class="h-9 px-3 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg inline-flex items-center gap-2 transition-colors"
-        >
+        <RouterLink to="/admin/profile"
+          class="h-9 px-3 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg inline-flex items-center gap-2 transition-colors">
           <span
-            class="w-5 h-5 rounded-md bg-console-primary-soft text-console-primary text-[10px] font-bold flex items-center justify-center uppercase"
-          >
-            {{ (dataForm.name?.[0] || "M") + (dataForm.lastName?.[0] || "O") }}
+            class="w-5 h-5 rounded-md bg-console-primary-soft text-console-primary text-[10px] font-bold flex items-center justify-center uppercase">
+            {{ userInitials }}
           </span>
           <span class="text-xs font-medium text-console-ink">
-            {{ dataForm.name || "Developer" }}
+            {{ userDisplayName }}
           </span>
         </RouterLink>
       </div>
     </header>
 
-    <!-- 4 KPI Metric Cards -->
-    <section
-      class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 animate-fade-in-scale"
-      aria-label="Métricas principales"
-    >
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 animate-fade-in-scale"
+      aria-label="Métricas principales de despliegues">
       <article
-        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
+        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium text-console-muted">
-            Horas registradas
+            Despliegues ({{ selectedRangeLabel }})
           </span>
           <span class="w-2 h-2 rounded-full bg-console-primary shrink-0"></span>
         </div>
         <div class="flex items-end justify-between gap-2">
-          <span
-            class="text-2xl font-bold text-console-ink tracking-tight leading-none"
-          >
-            {{ userDashboardMetrics.totalPosts * 4 || 16 }}h
+          <span class="text-2xl font-bold text-console-ink tracking-tight leading-none">
+            {{ filteredDeployments.length }}
           </span>
           <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary"
-          >
-            +8h
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary">
+            {{ activeProjectsCount }}/{{ projects.length }} activos
           </span>
         </div>
       </article>
 
       <article
-        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
+        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium text-console-muted">
-            Publicaciones
+            Tasa de éxito
           </span>
-          <span class="w-2 h-2 rounded-full bg-console-primary-mid shrink-0"></span>
+          <span class="w-2 h-2 rounded-full shrink-0"
+            :class="successRate >= 80 ? 'bg-emerald-500' : 'bg-amber-400'"></span>
         </div>
         <div class="flex items-end justify-between gap-2">
-          <span
-            class="text-2xl font-bold text-console-ink tracking-tight leading-none"
-          >
-            {{ userDashboardMetrics.totalPosts || 42 }}
+          <span class="text-2xl font-bold text-console-ink tracking-tight leading-none">
+            {{ successRate }}%
           </span>
           <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary"
-          >
-            +1.2%
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary">
+            {{ successCount }} exitosos
           </span>
         </div>
       </article>
 
       <article
-        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
+        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium text-console-muted">
-            En progreso
+            Duración promedio
           </span>
           <span class="w-2 h-2 rounded-full bg-console-primary-mid shrink-0"></span>
         </div>
         <div class="flex items-end justify-between gap-2">
-          <span
-            class="text-2xl font-bold text-console-ink tracking-tight leading-none"
-          >
-            {{ userDashboardMetrics.totalCollaborations || 2 }}
+          <span class="text-2xl font-bold text-console-ink tracking-tight leading-none">
+            {{ averageDurationFormatted }}
           </span>
           <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary"
-          >
-            Activo
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary">
+            {{ runningCount }} en curso
           </span>
         </div>
       </article>
 
       <article
-        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
+        class="bg-console-surface border border-console-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium text-console-muted">
-            Tareas completadas
+            Despliegues fallidos
           </span>
-          <span class="w-2 h-2 rounded-full bg-console-primary-mid shrink-0"></span>
+          <span class="w-2 h-2 rounded-full shrink-0"
+            :class="failedCount > 0 ? 'bg-rose-500' : 'bg-console-primary-mid'"></span>
         </div>
         <div class="flex items-end justify-between gap-2">
-          <span
-            class="text-2xl font-bold text-console-ink tracking-tight leading-none"
-          >
-            {{ userDashboardMetrics.totalLikes || 14 }}
+          <span class="text-2xl font-bold text-console-ink tracking-tight leading-none">
+            {{ failedCount }}
           </span>
-          <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary"
-          >
-            +4
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold" :class="failedCount > 0
+            ? 'bg-rose-50 text-rose-700'
+            : 'bg-emerald-50 text-emerald-700'
+            ">
+            {{ failedCount > 0 ? "Revisar logs" : "Sin errores" }}
           </span>
         </div>
       </article>
     </section>
 
-    <!-- Main 2-Column Analytics Section: Trend over time + Breakdown -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-fade-in-scale">
-      <!-- Trend Card -->
       <div
-        class="lg:col-span-8 bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
+        class="lg:col-span-8 bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div class="flex items-start justify-between gap-4">
           <div class="text-left">
             <h2 class="text-sm font-semibold text-console-ink tracking-tight">
-              Tendencia de actividad
+              Tendencia de despliegues
             </h2>
             <p class="text-xs text-console-muted mt-0.5">
-              Resumen visual de entregas y despliegues en {{ selectedRange.toLowerCase() }}
+              Actividad diaria acumulada de los últimos {{ selectedDays }} días
             </p>
           </div>
           <span
-            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-console-primary-soft text-console-primary shrink-0"
-          >
-            {{ compareMode ? "Comparativa activa" : "Vista general" }}
+            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-console-primary-soft text-console-primary shrink-0">
+            {{ filteredDeployments.length > 0 ? "Datos en vivo" : "Sin despliegues aún" }}
           </span>
         </div>
 
         <div class="flex flex-col gap-3">
-          <div
-            class="h-52 sm:h-60 w-full flex items-end gap-1.5 sm:gap-2.5 pt-4"
-            role="img"
-            aria-label="Gráfico de barras de tendencia de actividad"
-          >
-            <div
-              v-for="(bar, index) in trendBars"
-              :key="index"
-              class="group relative flex-1 h-full flex items-end"
-            >
+          <div class="h-52 sm:h-60 w-full flex items-end gap-1.5 sm:gap-2.5 pt-4" role="img"
+            aria-label="Gráfico de tendencia de despliegues">
+            <div v-for="(bar, index) in trendBars" :key="index" class="group relative flex-1 h-full flex items-end">
+              <div class="w-full rounded-t-md transition-all duration-300 group-hover:opacity-90"
+                :class="bar.count > 0 ? bar.toneClass : 'bg-console-subtle'" :style="{ height: `${bar.height}%` }">
+              </div>
               <div
-                class="w-full rounded-t-md transition-all duration-300 group-hover:opacity-90"
-                :class="bar.toneClass"
-                :style="{ height: `${bar.height}%` }"
-              ></div>
-              <div
-                class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 rounded-md bg-console-ink text-white text-[10px] font-mono whitespace-nowrap shadow-md z-10"
-              >
-                {{ bar.label }}: {{ bar.value }}
+                class="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute -top-9 left-1/2 -translate-x-1/2 px-2 py-1 rounded-md bg-console-ink text-white text-[10px] font-mono whitespace-nowrap shadow-md z-10">
+                {{ bar.label }} &middot; {{ bar.count }} deploy{{ bar.count === 1 ? "" : "s" }}
               </div>
             </div>
           </div>
 
-          <div
-            class="flex items-center justify-between text-[11px] font-medium text-console-muted pt-1"
-          >
-            <span>Inicio</span>
-            <span>Mitad de periodo</span>
-            <span>Actual</span>
+          <div class="flex items-center justify-between text-[11px] font-medium text-console-muted pt-1">
+            <span>{{ trendBars[0]?.label }}</span>
+            <span>{{ trendBars[Math.floor(trendBars.length / 2)]?.label }}</span>
+            <span>{{ trendBars[trendBars.length - 1]?.label }}</span>
           </div>
         </div>
       </div>
 
-      <!-- Breakdown Card -->
       <div
-        class="lg:col-span-4 bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
+        class="lg:col-span-4 bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
         <div class="flex items-start justify-between gap-3">
           <div class="text-left">
             <h2 class="text-sm font-semibold text-console-ink tracking-tight">
-              Desglose de proyectos
+              Desglose por proyecto
             </h2>
             <p class="text-xs text-console-muted mt-0.5">
-              Avance de los proyectos recientes
+              Tasa de éxito y actividad reciente
             </p>
           </div>
-          <RouterLink
-            to="/admin/projects"
-            class="text-xs font-medium text-console-primary hover:text-console-primary-hover transition-colors shrink-0"
-          >
+          <RouterLink to="/admin/projects"
+            class="text-xs font-medium text-console-primary hover:text-console-primary-hover transition-colors shrink-0">
             Ver todos
           </RouterLink>
         </div>
 
-        <div class="flex flex-col gap-5 flex-1 justify-center">
-          <div
-            v-for="item in breakdownItems"
-            :key="item.name"
-            class="flex flex-col gap-2"
-          >
+        <div v-if="projectBreakdown.length === 0"
+          class="flex-1 flex flex-col items-center justify-center text-center py-8 gap-2">
+          <GitBranch class="w-6 h-6 text-console-faint" />
+          <p class="text-xs text-console-muted">
+            Vincula tu primer proyecto de GitHub para ver métricas de despliegue.
+          </p>
+          <RouterLink to="/admin/projects/new" class="mt-1 text-xs font-medium text-console-primary hover:underline">
+            + Crear proyecto
+          </RouterLink>
+        </div>
+
+        <div v-else class="flex flex-col gap-5 flex-1 justify-center">
+          <RouterLink v-for="item in projectBreakdown" :key="item.projectId" :to="{
+            name: 'admin-project-deployments',
+            params: { id: item.projectId },
+          }" class="group flex flex-col gap-2">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="font-medium text-console-ink truncate">
+              <span class="font-medium text-console-ink group-hover:text-console-primary transition-colors truncate">
                 {{ item.name }}
-                <span class="text-console-faint font-normal">
-                  &middot; {{ item.meta }}
+                <span class="text-console-faint font-normal font-mono">
+                  &middot; {{ item.branch }}
                 </span>
               </span>
               <span class="font-semibold text-console-ink font-mono shrink-0">
-                {{ item.percent }}%
+                {{ item.rate }}%
               </span>
             </div>
-            <div
-              class="w-full h-2 rounded-full bg-console-subtle overflow-hidden"
-            >
-              <div
-                class="h-full rounded-full bg-console-primary transition-all duration-500"
-                :style="{ width: `${item.percent}%` }"
-              ></div>
+            <div class="w-full h-2 rounded-full bg-console-subtle overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-500"
+                :class="item.active ? 'bg-console-primary' : 'bg-slate-300'"
+                :style="{ width: `${Math.max(item.rate, 6)}%` }"></div>
             </div>
-          </div>
+          </RouterLink>
         </div>
       </div>
     </section>
 
-    <!-- Daily Tasks Section -->
     <section
-      class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] animate-fade-in-scale"
-    >
+      class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] animate-fade-in-scale">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="text-left">
           <h2 class="text-sm font-semibold text-console-ink tracking-tight">
-            Tareas diarias ({{ tasks.length }})
+            Despliegues recientes ({{ filteredDeployments.length }})
           </h2>
           <p class="text-xs text-console-muted mt-0.5">
-            Seguimiento rápido de pendientes y entregas en curso
+            Últimas ejecuciones disparadas por webhooks de GitHub en tus proyectos
           </p>
         </div>
-        <button
-          type="button"
-          @click="addTask"
-          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text hover:text-console-ink inline-flex items-center justify-center gap-1.5 transition-colors self-start sm:self-auto"
-        >
-          <Plus class="w-3.5 h-3.5 text-console-primary" stroke-width="2.2" />
-          <span>Agregar tarea</span>
-        </button>
+        <RouterLink to="/admin/projects"
+          class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text hover:text-console-ink inline-flex items-center gap-1.5 transition-colors self-start sm:self-auto">
+          <Terminal class="w-3.5 h-3.5 text-console-primary" />
+          <span>Administrar proyectos</span>
+        </RouterLink>
       </div>
 
-      <div
-        class="divide-y divide-console-border border border-console-border rounded-xl overflow-hidden"
-        role="group"
-        aria-label="Lista de tareas diarias"
-      >
-        <div
-          v-for="task in tasks"
-          :key="task.id"
-          @click="toggleTask(task)"
-          @keydown.enter="toggleTask(task)"
-          @keydown.space.prevent="toggleTask(task)"
-          role="checkbox"
-          :aria-checked="task.checked"
-          tabindex="0"
-          :class="[
-            'px-4 py-3.5 flex items-center justify-between gap-4 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-console-primary/40 focus-visible:outline-none',
-            task.checked
-              ? 'bg-console-bg/70'
-              : 'bg-console-surface hover:bg-console-bg/50',
-          ]"
-          :aria-label="`Tarea: ${task.title} del proyecto ${task.project}`"
-        >
-          <div class="flex items-start gap-3 min-w-0 text-left">
-            <button
-              type="button"
-              tabindex="-1"
-              class="mt-0.5 w-4.5 h-4.5 rounded-md flex items-center justify-center transition-colors cursor-pointer shrink-0 border"
-              :class="
-                task.checked
-                  ? 'bg-console-primary border-console-primary text-white'
-                  : 'border-console-border-strong bg-console-surface hover:border-console-primary'
-              "
-              :aria-label="task.checked ? 'Desmarcar tarea' : 'Marcar tarea'"
-            >
-              <Check
-                v-if="task.checked"
-                class="w-3 h-3 text-white"
-                stroke-width="3"
-              />
-            </button>
+      <div v-if="loadingOverview && filteredDeployments.length === 0"
+        class="py-10 flex items-center justify-center gap-2 text-xs text-console-muted">
+        <Loader2 class="w-4 h-4 animate-spin text-console-primary" />
+        <span>Cargando despliegues recientes...</span>
+      </div>
+
+      <div v-else-if="filteredDeployments.length === 0"
+        class="py-10 px-4 bg-console-bg/70 border border-dashed border-console-border rounded-xl text-center flex flex-col items-center gap-2">
+        <Rocket class="w-6 h-6 text-console-faint" />
+        <p class="text-xs font-medium text-console-ink">
+          Todavía no hay despliegues registrados en este periodo
+        </p>
+        <p class="text-xs text-console-muted max-w-md">
+          Cuando hagas <code class="font-mono">git push</code> a una rama vinculada,
+          el webhook encolará automáticamente el script de despliegue y podrás
+          ver los logs aquí.
+        </p>
+      </div>
+
+      <div v-else class="divide-y divide-console-border border border-console-border rounded-xl overflow-hidden">
+        <RouterLink v-for="deploy in filteredDeployments.slice(0, 8)" :key="`${deploy.projectId}-${deploy.id}`" :to="{
+          name: 'admin-project-deployments',
+          params: { id: deploy.projectId },
+          query: { deploymentId: deploy.id },
+        }"
+          class="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-console-surface hover:bg-console-bg/70 transition-colors text-left">
+          <div class="flex items-start gap-3 min-w-0">
+            <span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="statusDotClass(deploy.status)"></span>
 
             <div class="flex flex-col min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h3
-                  :class="[
-                    'text-sm font-medium leading-snug truncate',
-                    task.checked
-                      ? 'line-through text-console-faint'
-                      : 'text-console-ink',
-                  ]"
-                >
-                  {{ task.title }}
-                </h3>
-                <span
-                  v-if="task.timer"
-                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                >
-                  <span
-                    class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"
-                  ></span>
-                  {{ task.timer }}
+                <span class="text-sm font-semibold text-console-ink truncate">
+                  {{ projectNameById(deploy.projectId) }}
+                </span>
+                <code v-if="deploy.commitHash"
+                  class="px-1.5 py-0.5 rounded bg-console-subtle text-[11px] font-mono text-console-text">
+                  {{ deploy.commitHash.slice(0, 7) }}
+                </code>
+                <span class="text-xs text-console-muted truncate max-w-md">
+                  {{ deploy.commitMessage || "Sin mensaje de commit" }}
                 </span>
               </div>
 
-              <div
-                class="flex flex-wrap items-center gap-3 text-xs text-console-muted mt-1"
-              >
-                <span class="font-medium text-console-text">
-                  {{ task.project }}
+              <div class="flex flex-wrap items-center gap-3 text-[11px] text-console-muted mt-1">
+                <span v-if="deploy.pusher" class="inline-flex items-center gap-1">
+                  <User class="w-3 h-3 text-console-faint" />
+                  {{ deploy.pusher }}
                 </span>
-                <span class="inline-flex items-center gap-1">
-                  <Clock class="w-3.5 h-3.5 text-console-faint" />
-                  {{ task.duration }}
+                <span class="inline-flex items-center gap-1 font-mono">
+                  <Clock class="w-3 h-3 text-console-faint" />
+                  {{ formatDurationMs(deploy.durationMs) }}
                 </span>
-                <span class="inline-flex items-center gap-1">
-                  <Paperclip class="w-3.5 h-3.5 text-console-faint" />
-                  {{ task.attachments }} adjuntos
-                </span>
+                <span>{{ formatDateTime(deploy.startedAt) }}</span>
               </div>
             </div>
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
-            <span
-              v-if="task.status === 'New'"
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/70"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-              Nueva
+          <div class="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border"
+              :class="statusBadgeClass(deploy.status)">
+              {{ statusLabel(deploy.status) }}
             </span>
-            <span
-              v-else-if="task.status === 'In progress'"
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-console-primary-soft text-console-primary border border-console-primary-mid"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-console-primary"></span>
-              En progreso
-            </span>
-            <span
-              v-else-if="task.status === 'Done'"
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              Completada
+
+            <span class="text-xs font-medium text-console-primary inline-flex items-center gap-1">
+              Logs
+              <ArrowUpRight class="w-3.5 h-3.5" />
             </span>
           </div>
-        </div>
+        </RouterLink>
       </div>
     </section>
-
-    <p class="text-[11px] text-console-faint text-left">
-      MabiOps Console &middot; Vista general del espacio de trabajo
-    </p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { storeToRefs } from "pinia";
-import { Plus, Clock, Paperclip, Check, ChevronDown } from "lucide-vue-next";
+import {
+  ChevronDown,
+  RefreshCw,
+  GitBranch,
+  Terminal,
+  Rocket,
+  Clock,
+  User,
+  ArrowUpRight,
+  Loader2,
+} from "lucide-vue-next";
+import type { DeploymentStatus } from "@/entities/logs";
 import useUserStore from "@/store/user";
-import usePostStore from "@/store/post";
+import useProjectStore from "@/store/project";
+import useLogsStore from "@/store/logs";
+import { formatDateTime, formatDurationMs } from "@/helpers/mappers/formatters";
 
 const userStore = useUserStore();
-const postStore = usePostStore();
-const { dataForm, userDashboardMetrics } = storeToRefs(userStore);
-const { postInfoRecent } = storeToRefs(postStore);
+const projectStore = useProjectStore();
+const logsStore = useLogsStore();
 
-const currentDate = ref("");
-const compareMode = ref(false);
-const ranges = ["7 días", "30 días", "90 días"];
+const { dataForm } = storeToRefs(userStore);
+const { projects } = storeToRefs(projectStore);
+const { recentDeployments, loadingOverview } = storeToRefs(logsStore);
+
+const isRefreshing = ref(false);
+const rangeOptions = [
+  { label: "7 días", days: 7 },
+  { label: "14 días", days: 14 },
+  { label: "30 días", days: 30 },
+];
 const rangeIndex = ref(1);
-const selectedRange = computed(() => ranges[rangeIndex.value]);
+
+const selectedRangeLabel = computed(
+  () => rangeOptions[rangeIndex.value]?.label ?? "14 días",
+);
+const selectedDays = computed(() => rangeOptions[rangeIndex.value]?.days ?? 14);
 
 const cycleRange = () => {
-  rangeIndex.value = (rangeIndex.value + 1) % ranges.length;
+  rangeIndex.value = (rangeIndex.value + 1) % rangeOptions.length;
 };
 
-const trendBars = computed(() => {
-  const baseValues = compareMode.value
-    ? [62, 74, 58, 49, 44, 88, 79, 71, 66, 59, 53, 48]
-    : [68, 62, 55, 48, 42, 84, 77, 70, 64, 57, 50, 44];
+const currentDate = computed(() =>
+  new Date().toLocaleDateString("es-ES", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }),
+);
 
+const userDisplayName = computed(() => {
+  const full = `${dataForm.value.firstName} ${dataForm.value.lastName}`.trim();
+  return full || dataForm.value.email || "Developer";
+});
+
+const userInitials = computed(() => {
+  const first = dataForm.value.firstName?.[0] || dataForm.value.email?.[0] || "M";
+  const second = dataForm.value.lastName?.[0] || "O";
+  return `${first}${second}`.toUpperCase();
+});
+
+const activeProjectsCount = computed(
+  () => projects.value.filter((p) => p.active).length,
+);
+
+const filteredDeployments = computed(() => {
+  const cutoff = Date.now() - selectedDays.value * 24 * 60 * 60 * 1000;
+  return recentDeployments.value.filter((d) => {
+    if (!d.startedAt) return true;
+    const ts = new Date(d.startedAt).getTime();
+    return Number.isNaN(ts) || ts >= cutoff;
+  });
+});
+
+const successCount = computed(
+  () => filteredDeployments.value.filter((d) => d.status === "success").length,
+);
+const failedCount = computed(
+  () => filteredDeployments.value.filter((d) => d.status === "failed").length,
+);
+const runningCount = computed(
+  () =>
+    filteredDeployments.value.filter(
+      (d) => d.status === "running" || d.status === "pending",
+    ).length,
+);
+
+const successRate = computed(() => {
+  const completed = successCount.value + failedCount.value;
+  if (completed === 0) return 100;
+  return Math.round((successCount.value / completed) * 1000) / 10;
+});
+
+const averageDurationFormatted = computed(() => {
+  const withDuration = filteredDeployments.value.filter((d) => d.durationMs > 0);
+  if (withDuration.length === 0) return "—";
+  const avg =
+    withDuration.reduce((sum, item) => sum + item.durationMs, 0) /
+    withDuration.length;
+  return formatDurationMs(Math.round(avg));
+});
+
+const trendBars = computed(() => {
+  const buckets = 12;
+  const now = new Date();
+  const msPerBucket = (selectedDays.value * 24 * 60 * 60 * 1000) / buckets;
   const tones = [
     "bg-console-bar-1",
     "bg-console-bar-2",
@@ -439,121 +425,111 @@ const trendBars = computed(() => {
     "bg-console-bar-4",
   ];
 
-  return baseValues.map((height, idx) => ({
-    height,
-    value: Math.round(height * 0.6),
-    label: `Día ${idx + 1}`,
+  const counts: { label: string; count: number }[] = [];
+  for (let i = buckets - 1; i >= 0; i--) {
+    const end = now.getTime() - i * msPerBucket;
+    const start = end - msPerBucket;
+    const bucketDate = new Date(end);
+    const label = bucketDate.toLocaleDateString("es-ES", {
+      day: "numeric",
+      month: "short",
+    });
+
+    const count = filteredDeployments.value.filter((d) => {
+      if (!d.startedAt) return false;
+      const ts = new Date(d.startedAt).getTime();
+      return ts >= start && ts <= end;
+    }).length;
+
+    counts.push({ label, count });
+  }
+
+  const maxCount = Math.max(1, ...counts.map((c) => c.count));
+
+  return counts.map((item, idx) => ({
+    label: item.label,
+    count: item.count,
+    height: item.count === 0 ? 8 : Math.max(18, Math.round((item.count / maxCount) * 95)),
     toneClass: tones[idx % tones.length],
   }));
 });
 
-const tasks = ref([
-  {
-    id: 1,
-    project: "Coin Calc",
-    title: "UI design_moodboard creation",
-    duration: "2 hrs",
-    attachments: 2,
-    status: "New",
-    checked: false,
-  },
-  {
-    id: 2,
-    project: "Fractal",
-    title: "UI design_design layouts & assets",
-    duration: "6 hrs",
-    attachments: 8,
-    timer: "01:22:45",
-    status: "In progress",
-    checked: false,
-  },
-  {
-    id: 3,
-    project: "Coin Calc",
-    title: "UI design_presentation",
-    duration: "1 hr",
-    attachments: 2,
-    status: "Done",
-    checked: true,
-  },
-]);
+const projectBreakdown = computed(() => {
+  return projects.value.slice(0, 4).map((project) => {
+    const projDeploys = filteredDeployments.value.filter(
+      (d) => d.projectId === project.id,
+    );
+    const ok = projDeploys.filter((d) => d.status === "success").length;
+    const fail = projDeploys.filter((d) => d.status === "failed").length;
+    const completed = ok + fail;
+    const rate = completed > 0 ? Math.round((ok / completed) * 100) : project.active ? 100 : 0;
 
-const recentPost1Title = computed(() => {
-  if (postInfoRecent.value && postInfoRecent.value.length > 0) {
-    return postInfoRecent.value[0].title;
-  }
-  return "Coin Calc";
-});
-
-const recentPost2Title = computed(() => {
-  if (postInfoRecent.value && postInfoRecent.value.length > 1) {
-    return postInfoRecent.value[1].title;
-  }
-  return "Fractal";
-});
-
-const breakdownItems = computed(() => [
-  { name: recentPost1Title.value, meta: "v1.4.2", percent: 58 },
-  { name: recentPost2Title.value, meta: "v2.0-rc1", percent: 85 },
-  { name: "MabiOps Core", meta: "Producción", percent: 68 },
-  { name: "Preview Docs", meta: "Staging", percent: 47 },
-]);
-
-const updateDate = () => {
-  const date = new Date();
-  const months = [
-    "Enero",
-    "Febrero",
-    "Marzo",
-    "Abril",
-    "Mayo",
-    "Junio",
-    "Julio",
-    "Agosto",
-    "Septiembre",
-    "Octubre",
-    "Noviembre",
-    "Diciembre",
-  ];
-  currentDate.value = `${date.getDate()} ${months[date.getMonth()]}`;
-};
-
-const toggleTask = (task: any) => {
-  task.checked = !task.checked;
-  task.status = task.checked ? "Done" : "New";
-};
-
-const addTask = () => {
-  const titles = [
-    "Review blog post metrics & comments",
-    "Write new SEO optimized descriptions",
-    "Optimize dashboard page layout design",
-    "Update user profile details",
-    "Collaborate on draft validation & feedback",
-  ];
-  const randomTitle = titles[Math.floor(Math.random() * titles.length)];
-  const randomProject = Math.random() > 0.5 ? "Coin Calc" : "Fractal";
-  tasks.value.push({
-    id: Date.now(),
-    project: randomProject,
-    title: randomTitle,
-    duration: "1 hr",
-    attachments: Math.floor(Math.random() * 5) + 1,
-    status: "New",
-    checked: false,
-    timer: undefined,
+    return {
+      projectId: project.id,
+      name: project.repoFullName,
+      branch: project.branch,
+      active: project.active,
+      rate,
+    };
   });
+});
+
+const projectNameById = (projectId: number) => {
+  const match = projects.value.find((p) => p.id === projectId);
+  return match ? match.repoFullName : `Proyecto #${projectId}`;
 };
 
-const getData = async () => {
-  await Promise.allSettled([
-    userStore.getUserDashboardMetrics(),
-    postStore.getPostInfoRecent(),
-  ]);
+const statusLabel = (status: DeploymentStatus) => {
+  switch (status) {
+    case "success":
+      return "Exitoso";
+    case "failed":
+      return "Fallido";
+    case "running":
+      return "Ejecutando";
+    default:
+      return "En cola";
+  }
+};
+
+const statusBadgeClass = (status: DeploymentStatus) => {
+  switch (status) {
+    case "success":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "failed":
+      return "bg-rose-50 text-rose-700 border-rose-200";
+    case "running":
+      return "bg-console-primary-soft text-console-primary border-console-primary-mid";
+    default:
+      return "bg-amber-50 text-amber-700 border-amber-200";
+  }
+};
+
+const statusDotClass = (status: DeploymentStatus) => {
+  switch (status) {
+    case "success":
+      return "bg-emerald-500";
+    case "failed":
+      return "bg-rose-500";
+    case "running":
+      return "bg-console-primary animate-pulse";
+    default:
+      return "bg-amber-400";
+  }
+};
+
+const refreshDashboard = async () => {
+  isRefreshing.value = true;
+  try {
+    await projectStore.getProjects({ page: 1, pageSize: 20, search: "" });
+    const ids = projects.value.map((p) => p.id);
+    await logsStore.getRecentDeploymentsOverview(ids);
+  } finally {
+    isRefreshing.value = false;
+  }
 };
 
 onMounted(() => {
-  updateDate();
-  getData();
+  refreshDashboard();
 });
 </script>

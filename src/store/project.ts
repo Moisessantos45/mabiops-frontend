@@ -1,9 +1,10 @@
 import { ref, reactive } from "vue";
 import { defineStore } from "pinia";
 import {
-  initialProject,
+  initialProjectForm,
+  type CreateProjectResult,
   type Project,
-  type ProjectBasic,
+  type ProjectForm,
 } from "@/entities/project";
 import { initialPaginationState, type Pagination } from "@/entities/pagination";
 import { useApiResult } from "@/composables/useApiResult";
@@ -11,179 +12,227 @@ import { apiAuth } from "@/services/api";
 import { mapperPagination } from "@/helpers/mappers/paginated";
 import {
   mapperProject,
-  mapperProjectBasic,
-  mapToJsonProject,
+  mapToJsonCreateProject,
+  mapToJsonUpdateProject,
+  projectToForm,
 } from "@/helpers/mappers/project";
 
 const useProjectStore = defineStore("project", () => {
   const { exec, loading, alertMessage } = useApiResult();
   const projects = ref<Project[]>([]);
-  const projectsBasic = ref<ProjectBasic[]>([]);
-  const formProject = reactive<Project>(structuredClone(initialProject));
+  const currentProject = ref<Project | null>(null);
+  const formProject = reactive<ProjectForm>(
+    structuredClone(initialProjectForm),
+  );
   const pagination = reactive<Pagination>(
     structuredClone(initialPaginationState),
   );
+  const search = ref("");
+  const lastWebhookSecret = ref("");
 
   const clearForm = () => {
-    Object.assign(formProject, structuredClone(initialProject));
+    Object.assign(formProject, structuredClone(initialProjectForm));
+    currentProject.value = null;
   };
 
-  const getProjects = async () => {
-    await exec(
+  const clearWebhookSecret = () => {
+    lastWebhookSecret.value = "";
+  };
+
+  const getProjects = async (customParams?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+  }) => {
+    const page = customParams?.page ?? pagination.page;
+    const pageSize = customParams?.pageSize ?? pagination.pageSize;
+    const searchQuery = (customParams?.search ?? search.value).trim();
+
+    return await exec(
       () =>
-        apiAuth.get("/project", {
+        apiAuth.get("/projects", {
           params: {
-            pageSize: pagination.pageSize,
-            page: pagination.page,
+            page,
+            page_size: pageSize,
+            ...(searchQuery ? { search: searchQuery } : {}),
           },
         }),
       {
         mapper(res) {
-          if (!res.data.data) {
+          const payload = res.data?.data;
+          if (!payload) {
             throw new Error("Error al obtener los proyectos.");
           }
-          const extractedData = res.data.data.data ?? [];
+          const extractedData = Array.isArray(payload.data) ? payload.data : [];
 
           return {
-            data: extractedData.map(mapperProjectBasic),
-            pagination: mapperPagination(res.data.data.paginate),
+            data: extractedData.map((item: Record<string, unknown>) =>
+              mapperProject(item),
+            ),
+            pagination: payload.paginate
+              ? mapperPagination(payload.paginate)
+              : {
+                  total: extractedData.length,
+                  totalPages: 1,
+                  page,
+                  pageSize,
+                },
           };
         },
         onSuccess: (data) => {
-          projectsBasic.value.splice(
-            0,
-            projectsBasic.value.length,
-            ...data.data,
-          );
+          projects.value.splice(0, projects.value.length, ...data.data);
           Object.assign(pagination, structuredClone(data.pagination));
         },
-        onError: (_) => {},
+        onError: () => {},
       },
     );
   };
 
-  const getProjectBySlug = async (slug: string) => {
-    await exec(() => apiAuth.get(`/project/slug/${slug}`), {
+  const getProjectById = async (id: number) => {
+    return await exec(() => apiAuth.get(`/projects/${id}`), {
       mapper(res) {
-        if (!res.data.data) {
-          throw new Error("Error al obtener el proyecto.");
+        if (!res.data?.data) {
+          throw new Error("Proyecto no encontrado.");
         }
-
         return mapperProject(res.data.data);
       },
       onSuccess: (data) => {
-        Object.assign(formProject, structuredClone(data));
+        currentProject.value = data;
+        Object.assign(formProject, structuredClone(projectToForm(data)));
       },
-      onError: (_) => {},
+      onError: () => {},
     });
   };
 
   const addProject = async () => {
     return await exec(
-      () => apiAuth.post("/project", mapToJsonProject(formProject)),
+      () => apiAuth.post("/projects", mapToJsonCreateProject(formProject)),
       {
-        mapper(res) {
-          if (!res.data.data) {
-            throw new Error("Error al agregar el proyecto.");
+        mapper(res): CreateProjectResult {
+          if (!res.data?.data) {
+            throw new Error("Error al crear el proyecto.");
           }
 
-          return mapperProject(res.data.data);
+          return {
+            project: mapperProject(res.data.data),
+            webhookSecret:
+              typeof res.data.webhook_secret === "string"
+                ? res.data.webhook_secret
+                : "",
+          };
         },
         onSuccess: (data) => {
-          projects.value.unshift(data);
-          Object.assign(formProject, structuredClone(initialProject));
+          projects.value.unshift(data.project);
+          lastWebhookSecret.value = data.webhookSecret;
+          currentProject.value = data.project;
+          Object.assign(formProject, structuredClone(initialProjectForm));
         },
-        onError: (_) => {},
+        onError: () => {},
       },
     );
   };
 
-  const addProjects = async (file: File) => {
-    const formData = new FormData();
-    formData.append("file", file);
-
+  const updateProject = async (id: number, code: string) => {
     return await exec(
       () =>
-        apiAuth.post("/project/all", formData, {
+        apiAuth.patch(
+          `/projects/${id}`,
+          mapToJsonUpdateProject(formProject, code),
+        ),
+      {
+        mapper(res) {
+          return res.data?.message ?? "Proyecto actualizado exitosamente";
+        },
+        onSuccess: () => {
+          const index = projects.value.findIndex((p) => p.id === id);
+          if (index !== -1) {
+            const existing = projects.value[index];
+            if (existing) {
+              projects.value[index] = {
+                ...existing,
+                repoFullName:
+                  formProject.repoFullName.trim() || existing.repoFullName,
+                branch: formProject.branch.trim() || existing.branch,
+                deployCommand:
+                  formProject.deployCommand.trim() || existing.deployCommand,
+              };
+            }
+          }
+        },
+        onError: () => {},
+      },
+    );
+  };
+
+  const toggleProjectStatus = async (id: number, code: string) => {
+    return await exec(
+      () =>
+        apiAuth.patch(`/projects/${id}/status`, {
+          code: code.trim(),
+        }),
+      {
+        mapper(res) {
+          return (
+            res.data?.message ?? "Estado del proyecto actualizado exitosamente"
+          );
+        },
+        onSuccess: () => {
+          const index = projects.value.findIndex((p) => p.id === id);
+          if (index !== -1 && projects.value[index]) {
+            projects.value[index].active = !projects.value[index].active;
+          }
+          if (currentProject.value && currentProject.value.id === id) {
+            currentProject.value.active = !currentProject.value.active;
+          }
+        },
+        onError: () => {},
+      },
+    );
+  };
+
+  const deleteProject = async (id: number, code: string) => {
+    return await exec(
+      () =>
+        apiAuth.delete(`/projects/${id}`, {
           headers: {
-            "Content-Type": "multipart/form-data",
+            "X-2FA-Code": code.trim(),
+          },
+          data: {
+            code: code.trim(),
           },
         }),
       {
         mapper(res) {
-          const extractedData = res.data.message ?? "";
-          if (!extractedData) {
-            throw new Error("Error al actualizar el estado del post.");
+          return res.data?.message ?? "Proyecto eliminado exitosamente";
+        },
+        onSuccess: () => {
+          projects.value = projects.value.filter((p) => p.id !== id);
+          if (currentProject.value?.id === id) {
+            currentProject.value = null;
           }
-          return extractedData;
         },
-        onSuccess: (_) => {
-          getProjects();
-        },
-        onError: (_) => {},
-      },
-    );
-  };
-
-  const updateProject = async (slug: string) => {
-    return await exec(
-      () => apiAuth.put(`/project/${slug}`, mapToJsonProject(formProject)),
-      {
-        mapper(res) {
-          if (!res.data.data) {
-            throw new Error("Error al actualizar el proyecto.");
-          }
-
-          return mapperProject(res.data.data);
-        },
-        onSuccess: (data) => {
-          const index = projects.value.findIndex((p) => p.id === data.id);
-          if (index !== -1) {
-            projects.value[index] = data;
-          }
-          Object.assign(formProject, structuredClone(initialProject));
-        },
-        onError: (_) => {},
-      },
-    );
-  };
-
-  const updateProjectState = async (postId: number, stateId: number) => {
-    return await exec(
-      () =>
-        apiAuth.patch(`/project/${postId}/state`, {
-          state_id: stateId,
-        }),
-      {
-        mapper(res) {
-          const extractedData = res.data.message ?? "";
-          if (!extractedData) {
-            throw new Error("Error al actualizar el estado del post.");
-          }
-          return extractedData;
-        },
-        onSuccess: (_) => {
-          getProjects();
-        },
-        onError: (_) => {},
+        onError: () => {},
       },
     );
   };
 
   return {
     projects,
-    projectsBasic,
+    currentProject,
     formProject,
     pagination,
+    search,
+    lastWebhookSecret,
     loading,
     alertMessage,
     clearForm,
+    clearWebhookSecret,
     getProjects,
-    getProjectBySlug,
+    getProjectById,
     addProject,
-    addProjects,
     updateProject,
-    updateProjectState,
+    toggleProjectStatus,
+    deleteProject,
   };
 });
 

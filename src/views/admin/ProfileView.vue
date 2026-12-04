@@ -1,128 +1,83 @@
 <template>
-  <section
-    class="w-full max-w-7xl mx-auto flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
-    aria-labelledby="profile-title"
-  >
+  <section class="w-full max-w-7xl mx-auto flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+    aria-labelledby="profile-title">
     <header class="flex flex-col text-left animate-fade-in-scale">
-      <span
-        class="text-[11px] font-semibold uppercase tracking-[0.08em] text-console-muted mb-1"
-      >
-        CONFIGURACIÓN
+      <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-console-muted mb-1">
+        CONFIGURACIÓN &amp; SEGURIDAD
       </span>
-      <h1
-        id="profile-title"
-        class="text-2xl sm:text-[28px] font-bold text-console-ink tracking-tight leading-tight"
-      >
+      <h1 id="profile-title" class="text-2xl sm:text-[28px] font-bold text-console-ink tracking-tight leading-tight">
         Mi Cuenta
       </h1>
       <p class="text-console-muted text-sm mt-1">
-        Gestiona tu identidad, enlaces de contacto y seguridad de acceso.
+        Administra tus datos personales, autenticación en dos pasos (2FA) y
+        contraseña de acceso.
       </p>
     </header>
 
-    <div
-      class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-fade-in-scale"
-    >
-      <!-- Profile Summary Card -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-fade-in-scale">
       <div class="flex flex-col gap-6 lg:col-span-4">
         <div
-          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col items-center text-center gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-        >
+          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col items-center text-center gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
           <div
-            class="w-20 h-20 rounded-2xl bg-console-primary-soft border border-console-primary-mid flex items-center justify-center"
-          >
-            <span
-              class="text-2xl font-bold text-console-primary tracking-wider uppercase"
-            >
-              {{ dataForm.name?.[0] || "J" }}{{ dataForm.lastName?.[0] || "D" }}
+            class="w-20 h-20 rounded-2xl bg-console-primary-soft border border-console-primary-mid flex items-center justify-center">
+            <span class="text-2xl font-bold text-console-primary tracking-wider uppercase">
+              {{ initials }}
             </span>
           </div>
 
-          <div class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-1">
             <h2 class="text-base font-semibold text-console-ink">
-              {{ dataForm.name || "John" }} {{ dataForm.lastName || "Doe" }}
+              {{ fullName }}
             </h2>
-            <span
-              class="mx-auto w-fit px-3 py-0.5 bg-console-primary-soft text-console-primary rounded-full text-[11px] font-semibold"
-            >
-              Organizador Principal
-            </span>
+            <p class="text-xs text-console-muted font-mono">
+              {{ dataForm.email || authData.email || "—" }}
+            </p>
           </div>
 
           <div class="w-full h-px bg-console-border"></div>
 
-          <div class="flex flex-col gap-3 w-full">
-            <span
-              class="text-[11px] text-console-muted uppercase tracking-[0.08em] font-semibold"
-            >
-              Enlaces Directos
-            </span>
-            <div class="flex gap-2.5 justify-center">
-              <a
-                v-if="dataForm.cvLink"
-                :href="dataForm.cvLink"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="w-9 h-9 bg-console-surface hover:bg-console-primary-soft border border-console-border hover:border-console-primary-mid rounded-lg text-console-muted hover:text-console-primary flex items-center justify-center transition-colors"
-                title="Ver CV / Portafolio"
-              >
-                <FileText :size="16" />
-              </a>
-              <a
-                v-if="dataForm.linkedinLink"
-                :href="dataForm.linkedinLink"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="w-9 h-9 bg-console-surface hover:bg-console-primary-soft border border-console-border hover:border-console-primary-mid rounded-lg text-console-muted hover:text-console-primary flex items-center justify-center transition-colors"
-                title="Perfil de LinkedIn"
-              >
-                <Linkedin :size="16" />
-              </a>
-              <a
-                v-if="dataForm.githubLink"
-                :href="dataForm.githubLink"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="w-9 h-9 bg-console-surface hover:bg-console-primary-soft border border-console-border hover:border-console-primary-mid rounded-lg text-console-muted hover:text-console-primary flex items-center justify-center transition-colors"
-                title="Perfil de GitHub"
-              >
-                <Github :size="16" />
-              </a>
-              <span
-                v-if="
-                  !dataForm.cvLink &&
-                  !dataForm.linkedinLink &&
-                  !dataForm.githubLink
-                "
-                class="text-xs text-console-faint"
-              >
-                Sin enlaces configurados
+          <div class="w-full flex flex-col gap-2.5 text-xs text-left">
+            <div class="flex items-center justify-between">
+              <span class="text-console-muted">Estado de cuenta</span>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium" :class="authData.active
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-rose-50 text-rose-700'
+                ">
+                <span class="w-1.5 h-1.5 rounded-full"
+                  :class="authData.active ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                {{ authData.active ? "Activa" : "Inactiva" }}
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="text-console-muted">Correo verificado</span>
+              <span class="font-medium" :class="authData.emailConfirmed
+                ? 'text-emerald-700'
+                : 'text-amber-700'
+                ">
+                {{ authData.emailConfirmed ? "Verificado" : "Pendiente" }}
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="text-console-muted">Protección 2FA (TOTP)</span>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold" :class="authData.twoFactorEnabled
+                ? 'bg-console-primary-soft text-console-primary'
+                : 'bg-amber-50 text-amber-700'
+                ">
+                {{ authData.twoFactorEnabled ? "Habilitado" : "Deshabilitado" }}
               </span>
             </div>
           </div>
-
-          <p
-            v-if="dataForm.description"
-            class="text-xs text-console-muted leading-relaxed line-clamp-4 bg-console-bg/70 border border-console-border rounded-xl p-3.5 w-full text-left"
-            :title="dataForm.description"
-          >
-            "{{ dataForm.description }}"
-          </p>
         </div>
       </div>
 
-      <!-- Right Stacked Forms -->
       <div class="flex flex-col gap-6 lg:col-span-8">
-        <!-- Personal Info -->
-        <div
-          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-        >
-          <div
-            class="flex items-center gap-2.5 border-b border-console-border pb-3.5 text-left"
-          >
+        <form @submit.prevent="handleUpdateProfile"
+          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+          <div class="flex items-center gap-2.5 border-b border-console-border pb-3.5 text-left">
             <div
-              class="w-8 h-8 rounded-lg bg-console-primary-soft text-console-primary flex items-center justify-center shrink-0"
-            >
+              class="w-8 h-8 rounded-lg bg-console-primary-soft text-console-primary flex items-center justify-center shrink-0">
               <User :size="16" />
             </div>
             <div>
@@ -130,287 +85,182 @@
                 Información Personal
               </h2>
               <p class="text-xs text-console-muted">
-                Datos visibles en tu perfil público y proyectos.
+                Actualiza tu nombre y apellido (<code class="font-mono">PUT /users/me</code>).
               </p>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
-            <InputField
-              label="Nombre"
-              id="name"
-              required
-              type="text"
-              inputmode="text"
-              v-model="dataForm.name"
-              placeholder="John"
-            />
-            <InputField
-              label="Apellido"
-              id="lastName"
-              required
-              type="text"
-              inputmode="text"
-              v-model="dataForm.lastName"
-              placeholder="Doe"
-            />
-            <InputField
-              label="Link al CV"
-              id="cvLink"
-              required
-              type="url"
-              inputmode="url"
-              v-model="dataForm.cvLink"
-              placeholder="https://example.com/cv"
-              className="sm:col-span-2"
-            />
-            <InputField
-              label="Link de LinkedIn"
-              id="linkedinLink"
-              required
-              type="url"
-              inputmode="url"
-              v-model="dataForm.linkedinLink"
-              placeholder="https://linkedin.com/in/johndoe"
-            />
-            <InputField
-              label="Link de GitHub"
-              id="githubLink"
-              required
-              type="url"
-              inputmode="url"
-              v-model="dataForm.githubLink"
-              placeholder="https://github.com/johndoe"
-            />
+            <InputField label="Nombre (first_name)" id="firstName" required minlength="2" maxlength="100" type="text"
+              inputmode="text" v-model="dataForm.firstName" placeholder="Moises" />
+            <InputField label="Apellido (last_name)" id="lastName" required minlength="2" maxlength="100" type="text"
+              inputmode="text" v-model="dataForm.lastName" placeholder="Santos" />
+            <InputField label="Correo electrónico" id="email" disabled type="email"
+              :model-value="dataForm.email || authData.email" placeholder="usuario@ejemplo.com" />
+            <InputField label="Teléfono (opcional)" id="phone" minlength="7" maxlength="20" type="tel" inputmode="tel"
+              v-model="dataForm.phone" placeholder="+52 55 1234 5678" />
+          </div>
 
-            <div class="sm:col-span-2 flex flex-col gap-1.5">
-              <label
-                for="description"
-                class="text-xs font-medium text-console-muted"
-              >
-                Biografía / Descripción
-              </label>
-              <textarea
-                id="description"
-                v-model="dataForm.description"
-                placeholder="Cuéntanos brevemente sobre tu experiencia..."
-                class="bg-console-surface border border-console-border hover:border-console-border-strong rounded-lg px-3.5 py-2.5 text-console-ink text-sm outline-none transition-all duration-150 focus:border-console-primary focus:ring-2 focus:ring-console-primary/15 min-h-28 max-h-36 resize-none placeholder:text-console-faint caret-console-primary font-inter leading-relaxed"
-              ></textarea>
+          <div class="flex justify-end border-t border-console-border pt-4">
+            <button type="submit" :disabled="loading"
+              class="h-9 px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-xs font-medium transition-colors shadow-2xs w-full sm:w-auto inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
+              <Loader2 v-if="loading" :size="14" class="animate-spin" />
+              <Save v-else :size="14" />
+              <span>Guardar Cambios</span>
+            </button>
+          </div>
+        </form>
+
+        <div
+          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)] text-left">
+          <div class="flex items-center justify-between gap-3 border-b border-console-border pb-3.5">
+            <div class="flex items-center gap-2.5">
+              <div
+                class="w-8 h-8 rounded-lg bg-console-primary-soft text-console-primary flex items-center justify-center shrink-0">
+                <ShieldCheck :size="16" />
+              </div>
+              <div>
+                <h2 class="text-sm font-semibold text-console-ink">
+                  Autenticación en Dos Pasos (2FA / TOTP)
+                </h2>
+                <p class="text-xs text-console-muted">
+                  Obligatorio para editar, pausar o eliminar proyectos en la API.
+                </p>
+              </div>
+            </div>
+
+            <span
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0"
+              :class="authData.twoFactorEnabled
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-amber-50 text-amber-700 border-amber-200'
+                ">
+              <span class="w-1.5 h-1.5 rounded-full"
+                :class="authData.twoFactorEnabled ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+              {{ authData.twoFactorEnabled ? "Activo" : "Inactivo" }}
+            </span>
+          </div>
+
+          <p class="text-xs text-console-muted leading-relaxed">
+            {{
+              authData.twoFactorEnabled
+                ? "Tu cuenta está protegida con verificación TOTP. Al iniciar sesión se te solicitará un código de 6 dígitos y podrás autorizar cambios críticos en tus proyectos."
+            : "Activa 2FA para generar tu clave secreta TOTP y vincularla con Google Authenticator, Authy o 1Password."
+            }}
+          </p>
+
+          <div v-if="totpData.secret"
+            class="p-4 rounded-xl bg-console-bg border border-console-primary-mid flex flex-col gap-3">
+            <p class="text-xs font-semibold text-console-ink">
+              Configura tu app autenticadora con esta clave secreta:
+            </p>
+
+            <div class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-console-muted">
+                Secret TOTP
+              </span>
+              <div class="flex items-center gap-2">
+                <code
+                  class="flex-1 bg-console-surface border border-console-border rounded-lg px-3 py-2 text-xs font-mono font-semibold text-console-primary break-all">
+                  {{ totpData.secret }}
+                </code>
+                <button type="button" @click="copyTotp(totpData.secret, 'secret')"
+                  class="h-9 px-3 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text inline-flex items-center gap-1.5 shrink-0">
+                  <Check v-if="copiedTotp === 'secret'" :size="14" class="text-emerald-600" />
+                  <Copy v-else :size="14" />
+                  <span>{{ copiedTotp === "secret" ? "Copiado" : "Copiar" }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span class="text-[11px] font-medium text-console-muted">
+                URI otpauth://
+              </span>
+              <div class="flex items-center gap-2">
+                <code
+                  class="flex-1 bg-console-surface border border-console-border rounded-lg px-3 py-2 text-[11px] font-mono text-console-muted truncate">
+                  {{ totpData.uri }}
+                </code>
+                <button type="button" @click="copyTotp(totpData.uri, 'uri')"
+                  class="h-9 px-3 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text inline-flex items-center gap-1.5 shrink-0">
+                  <Check v-if="copiedTotp === 'uri'" :size="14" class="text-emerald-600" />
+                  <Copy v-else :size="14" />
+                  <span>{{ copiedTotp === "uri" ? "Copiado" : "Copiar" }}</span>
+                </button>
+              </div>
             </div>
           </div>
 
           <div class="flex justify-end border-t border-console-border pt-4">
-            <button
-              type="button"
-              @click="handleClick"
-              :disabled="loading"
-              class="h-9 px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-xs font-medium transition-colors shadow-2xs w-full sm:w-auto inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <Loader2 v-if="loading" :size="14" class="animate-spin" />
-              <Save v-else :size="14" />
-              <span>
-                {{ dataForm.id != -1 ? "Guardar Cambios" : "Crear Perfil" }}
-              </span>
+            <button v-if="!authData.twoFactorEnabled" type="button" :disabled="twoFactorLoading"
+              @click="handleEnableTwoFactor"
+              class="h-9 px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-xs font-medium transition-colors shadow-2xs inline-flex items-center gap-1.5 disabled:opacity-60">
+              <Loader2 v-if="twoFactorLoading" :size="14" class="animate-spin" />
+              <ShieldCheck v-else :size="14" />
+              <span>Habilitar 2FA</span>
+            </button>
+
+            <button v-else type="button" :disabled="twoFactorLoading" @click="handleDisableTwoFactor"
+              class="h-9 px-4 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium transition-colors inline-flex items-center gap-1.5 disabled:opacity-60">
+              <Loader2 v-if="twoFactorLoading" :size="14" class="animate-spin" />
+              <ShieldOff v-else :size="14" />
+              <span>Deshabilitar 2FA</span>
             </button>
           </div>
         </div>
 
-        <!-- Social Links -->
-        <div
-          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-        >
-          <div
-            class="flex items-center gap-2.5 border-b border-console-border pb-3.5 text-left"
-          >
+        <form @submit.prevent="handleUpdatePassword"
+          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+          <div class="flex items-center gap-2.5 border-b border-console-border pb-3.5 text-left">
             <div
-              class="w-8 h-8 rounded-lg bg-console-primary-soft text-console-primary flex items-center justify-center shrink-0"
-            >
-              <Globe :size="16" />
-            </div>
-            <div>
-              <h2 class="text-sm font-semibold text-console-ink">
-                Redes Sociales & Enlaces
-              </h2>
-              <p class="text-xs text-console-muted">
-                Añade plataformas adicionales de contacto.
-              </p>
-            </div>
-          </div>
-
-          <div class="flex flex-col gap-5 text-left">
-            <div class="flex flex-col gap-2">
-              <span class="text-xs font-medium text-console-muted">
-                Enlaces Agregados
-              </span>
-              <div
-                v-if="
-                  !dataForm.socialLinks || dataForm.socialLinks.length === 0
-                "
-                class="text-console-faint text-xs py-4 px-4 bg-console-bg/70 rounded-xl border border-dashed border-console-border text-center"
-              >
-                No has agregado ningún enlace de red social todavía.
-              </div>
-              <TransitionGroup
-                v-else
-                name="list"
-                tag="ul"
-                class="w-full flex flex-col gap-2"
-              >
-                <li
-                  v-for="item in dataForm.socialLinks"
-                  :key="item.url"
-                  class="flex items-center justify-between bg-console-bg/50 hover:bg-console-bg border border-console-border rounded-xl p-3 text-xs transition-colors w-full min-w-0"
-                >
-                  <div class="flex items-center gap-3 min-w-0 flex-1">
-                    <div
-                      class="w-8 h-8 bg-console-surface border border-console-border rounded-lg shrink-0 flex items-center justify-center text-console-primary"
-                    >
-                      <component :is="getSocialIcon(item.type)" :size="14" />
-                    </div>
-                    <div class="flex flex-col min-w-0 flex-1">
-                      <span
-                        class="text-console-ink font-semibold text-xs leading-tight"
-                      >
-                        {{ item.type }}
-                      </span>
-                      <span
-                        class="text-console-muted truncate text-xs font-mono mt-0.5"
-                        :title="item.url"
-                      >
-                        {{ getCleanUrl(item.url) }}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    @click="removeSocialLink(item.url)"
-                    :aria-label="`Quitar ${item.type}: ${item.url}`"
-                    class="w-8 h-8 text-console-muted hover:text-rose-600 hover:bg-rose-50 transition-colors rounded-lg shrink-0 cursor-pointer ml-3 flex items-center justify-center"
-                  >
-                    <Trash2 :size="14" />
-                  </button>
-                </li>
-              </TransitionGroup>
-            </div>
-
-            <div class="flex flex-col gap-4 pt-4 border-t border-console-border">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <InputField
-                  label="Agregar Link Social"
-                  id="socialLink"
-                  required
-                  type="url"
-                  inputmode="url"
-                  v-model="tag"
-                  placeholder="https://example.com/social"
-                />
-                <InputField
-                  label="Tipo de Link"
-                  id="socialLinkType"
-                  required
-                  type="text"
-                  inputmode="text"
-                  v-model="tagType"
-                  placeholder="Ej: Twitter, Instagram, etc."
-                />
-              </div>
-              <div class="flex justify-end">
-                <button
-                  type="button"
-                  @click="addSocialLink"
-                  class="h-9 px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-xs font-medium transition-colors shadow-2xs inline-flex items-center justify-center gap-1.5 w-full sm:w-auto cursor-pointer"
-                >
-                  <Plus :size="14" />
-                  <span>Agregar enlace</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Security -->
-        <div
-          class="bg-console-surface border border-console-border rounded-2xl p-6 flex flex-col gap-5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-        >
-          <div
-            class="flex items-center gap-2.5 border-b border-console-border pb-3.5 text-left"
-          >
-            <div
-              class="w-8 h-8 rounded-lg bg-console-primary-soft text-console-primary flex items-center justify-center shrink-0"
-            >
+              class="w-8 h-8 rounded-lg bg-console-primary-soft text-console-primary flex items-center justify-center shrink-0">
               <Key :size="16" />
             </div>
             <div>
               <h2 class="text-sm font-semibold text-console-ink">
-                Seguridad & Credenciales
+                Seguridad &amp; Contraseña
               </h2>
               <p class="text-xs text-console-muted">
-                Actualiza periódicamente tu contraseña de acceso.
+                Actualiza tu contraseña actual (mínimo 6 caracteres).
               </p>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
             <div class="flex flex-col gap-1.5">
-              <label
-                for="currentPassword"
-                class="text-xs font-medium text-console-muted"
-              >
+              <label for="currentPassword" class="text-xs font-medium text-console-muted">
                 Contraseña Actual
               </label>
               <div class="relative flex items-center">
-                <input
-                  :type="showCurrentPassword ? 'text' : 'password'"
-                  id="currentPassword"
-                  autocomplete="current-password"
-                  v-model="currentPassword"
-                  placeholder="••••••••"
-                  class="block w-full h-10 pl-3.5 pr-10 border border-console-border hover:border-console-border-strong rounded-lg text-console-ink bg-console-surface focus:outline-none focus:ring-2 focus:ring-console-primary/15 focus:border-console-primary placeholder:text-console-faint text-sm font-inter transition-all caret-console-primary"
-                />
-                <button
-                  type="button"
-                  @click="showCurrentPassword = !showCurrentPassword"
+                <input :type="showCurrentPassword ? 'text' : 'password'" id="currentPassword"
+                  autocomplete="current-password" v-model="currentPassword" placeholder="••••••••"
+                  class="block w-full h-10 pl-3.5 pr-10 border border-console-border hover:border-console-border-strong rounded-lg text-console-ink bg-console-surface focus:outline-none focus:ring-2 focus:ring-console-primary/15 focus:border-console-primary placeholder:text-console-faint text-sm font-inter transition-all caret-console-primary" />
+                <button type="button" @click="showCurrentPassword = !showCurrentPassword"
                   class="absolute right-3 text-console-faint hover:text-console-ink transition-colors cursor-pointer"
-                  :aria-label="
-                    showCurrentPassword
-                      ? 'Ocultar contraseña'
-                      : 'Mostrar contraseña'
-                  "
-                >
-                  <component
-                    :is="showCurrentPassword ? EyeOff : Eye"
-                    :size="15"
-                  />
+                  :aria-label="showCurrentPassword
+                    ? 'Ocultar contraseña'
+                    : 'Mostrar contraseña'
+                    ">
+                  <component :is="showCurrentPassword ? EyeOff : Eye" :size="15" />
                 </button>
               </div>
             </div>
 
             <div class="flex flex-col gap-1.5">
-              <label
-                for="newPassword"
-                class="text-xs font-medium text-console-muted"
-              >
+              <label for="newPassword" class="text-xs font-medium text-console-muted">
                 Nueva Contraseña
               </label>
               <div class="relative flex items-center">
-                <input
-                  :type="showNewPassword ? 'text' : 'password'"
-                  id="newPassword"
-                  autocomplete="new-password"
-                  v-model="newPassword"
-                  placeholder="••••••••"
-                  class="block w-full h-10 pl-3.5 pr-10 border border-console-border hover:border-console-border-strong rounded-lg text-console-ink bg-console-surface focus:outline-none focus:ring-2 focus:ring-console-primary/15 focus:border-console-primary placeholder:text-console-faint text-sm font-inter transition-all caret-console-primary"
-                />
-                <button
-                  type="button"
-                  @click="showNewPassword = !showNewPassword"
+                <input :type="showNewPassword ? 'text' : 'password'" id="newPassword" autocomplete="new-password"
+                  v-model="newPassword" placeholder="••••••••"
+                  class="block w-full h-10 pl-3.5 pr-10 border border-console-border hover:border-console-border-strong rounded-lg text-console-ink bg-console-surface focus:outline-none focus:ring-2 focus:ring-console-primary/15 focus:border-console-primary placeholder:text-console-faint text-sm font-inter transition-all caret-console-primary" />
+                <button type="button" @click="showNewPassword = !showNewPassword"
                   class="absolute right-3 text-console-faint hover:text-console-ink transition-colors cursor-pointer"
-                  :aria-label="
-                    showNewPassword
-                      ? 'Ocultar contraseña'
-                      : 'Mostrar contraseña'
-                  "
-                >
+                  :aria-label="showNewPassword
+                    ? 'Ocultar contraseña'
+                    : 'Mostrar contraseña'
+                    ">
                   <component :is="showNewPassword ? EyeOff : Eye" :size="15" />
                 </button>
               </div>
@@ -418,41 +268,33 @@
           </div>
 
           <div class="flex justify-end border-t border-console-border pt-4">
-            <button
-              type="button"
-              :disabled="passwordLoading"
-              @click="handleUpdatePassword"
-              class="h-9 px-4 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-console-ink text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
+            <button type="submit" :disabled="passwordLoading"
+              class="h-9 px-4 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-console-ink text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed">
               <Loader2 v-if="passwordLoading" :size="14" class="animate-spin" />
               <span>Actualizar Contraseña</span>
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { storeToRefs } from "pinia";
 import { useToast } from "vue-toastification";
 import {
   User,
   Key,
-  Github,
-  Linkedin,
-  Twitter,
-  Globe,
-  Instagram,
-  Trash2,
-  Plus,
+  ShieldCheck,
+  ShieldOff,
   Loader2,
   Save,
-  FileText,
   Eye,
   EyeOff,
+  Copy,
+  Check,
 } from "lucide-vue-next";
 import InputField from "@/components/molecules/InputField.vue";
 import useUserStore from "@/store/user";
@@ -461,75 +303,86 @@ import useAuthStore from "@/store/auth";
 const toast = useToast();
 const userStore = useUserStore();
 const authStore = useAuthStore();
-const { dataForm, loading } = storeToRefs(userStore);
+const { dataForm, loading, alertMessage: userAlert } = storeToRefs(userStore);
+const { authData, totpData } = storeToRefs(authStore);
 
-const tag = ref<string>("");
-const tagType = ref<string>("");
 const currentPassword = ref("");
 const newPassword = ref("");
 const passwordLoading = ref(false);
-
+const twoFactorLoading = ref(false);
 const showCurrentPassword = ref(false);
 const showNewPassword = ref(false);
+const copiedTotp = ref<"secret" | "uri" | null>(null);
 
-const getSocialIcon = (type: string) => {
-  const t = type.toLowerCase();
-  if (t.includes("github")) return Github;
-  if (t.includes("linkedin")) return Linkedin;
-  if (t.includes("twitter") || t.includes("x")) return Twitter;
-  if (t.includes("instagram")) return Instagram;
-  return Globe;
-};
+const fullName = computed(() => {
+  const combined = `${dataForm.value.firstName} ${dataForm.value.lastName}`.trim();
+  return combined || "Usuario MabiOps";
+});
 
-const getCleanUrl = (url: string) => {
-  try {
-    const withoutProtocol = url.replace(/^(https?:\/\/)?(www\.)?/, "");
-    return withoutProtocol.endsWith("/")
-      ? withoutProtocol.slice(0, -1)
-      : withoutProtocol;
-  } catch {
-    return url;
+const initials = computed(() => {
+  const first = dataForm.value.firstName?.[0] || authData.value.email?.[0] || "M";
+  const last = dataForm.value.lastName?.[0] || "O";
+  return `${first}${last}`.toUpperCase();
+});
+
+const handleUpdateProfile = async () => {
+  if (!dataForm.value.firstName.trim() && !dataForm.value.lastName.trim()) {
+    toast.error("Ingresa al menos tu nombre o apellido para actualizar.");
+    return;
   }
-};
 
-const addSocialLink = () => {
-  if (tag.value.trim()) {
-    const itemUnique = new Set(
-      dataForm.value.socialLinks.map((item) => item.url),
-    );
-    if (!itemUnique.has(tag.value.trim()) && tagType.value.trim()) {
-      dataForm.value.socialLinks.push({
-        url: tag.value.trim(),
-        type: tagType.value.trim() || "Otro",
-      });
-      tag.value = "";
-      tagType.value = "";
-    } else {
-      toast.error("Este link social ya ha sido agregado.");
-    }
-  }
-};
-
-const removeSocialLink = (url: string) => {
-  dataForm.value.socialLinks = dataForm.value.socialLinks.filter(
-    (link) => link.url !== url,
-  );
-};
-
-const handleClick = async () => {
-  const result = await (dataForm.value?.id
-    ? userStore.updateUser()
-    : userStore.addUser());
+  const result = await userStore.updateUser();
   if (result.isSuccess) {
-    toast.success("Información del usuario actualizada correctamente.");
+    toast.success("Perfil actualizado correctamente.");
   } else {
-    toast.error("Error al actualizar la información del organizador.");
+    toast.error(userAlert.value.msg || "No se pudo actualizar el perfil.");
+  }
+};
+
+const handleEnableTwoFactor = async () => {
+  twoFactorLoading.value = true;
+  const result = await authStore.enableTwoFactor();
+  twoFactorLoading.value = false;
+
+  if (result.isSuccess) {
+    toast.success("2FA habilitado. Guarda la clave secreta en tu autenticador.");
+  } else {
+    toast.error(authStore.alertMessage.msg || "No se pudo habilitar 2FA.");
+  }
+};
+
+const handleDisableTwoFactor = async () => {
+  twoFactorLoading.value = true;
+  const result = await authStore.disableTwoFactor();
+  twoFactorLoading.value = false;
+
+  if (result.isSuccess) {
+    toast.success("2FA deshabilitado correctamente.");
+  } else {
+    toast.error(authStore.alertMessage.msg || "No se pudo deshabilitar 2FA.");
+  }
+};
+
+const copyTotp = async (value: string, field: "secret" | "uri") => {
+  try {
+    await navigator.clipboard.writeText(value);
+    copiedTotp.value = field;
+    toast.success("Copiado al portapapeles.");
+    setTimeout(() => {
+      if (copiedTotp.value === field) copiedTotp.value = null;
+    }, 2000);
+  } catch {
+    toast.error("No se pudo copiar.");
   }
 };
 
 const handleUpdatePassword = async () => {
   if (!currentPassword.value.trim() || !newPassword.value.trim()) {
     toast.error("Debes completar la contraseña actual y la nueva contraseña.");
+    return;
+  }
+  if (newPassword.value.trim().length < 6) {
+    toast.error("La nueva contraseña debe tener al menos 6 caracteres.");
     return;
   }
 
@@ -550,17 +403,8 @@ const handleUpdatePassword = async () => {
     );
   }
 };
+
+onMounted(() => {
+  userStore.getUser();
+});
 </script>
-
-<style scoped>
-.list-enter-active,
-.list-leave-active {
-  transition: all 0.25s ease;
-}
-
-.list-enter-from,
-.list-leave-to {
-  opacity: 0;
-  transform: translateY(6px) scale(0.98);
-}
-</style>

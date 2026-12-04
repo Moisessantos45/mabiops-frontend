@@ -1,55 +1,49 @@
-interface ProjectBase {
+interface Project {
   id: number;
-  slug: string;
-  title: string;
-  stateId: number;
-  typeProject: string;
-  banner: string;
+  authId: number;
+  repoGithubId: number;
+  repoFullName: string;
+  branch: string;
+  deployCommand: string;
+  active: boolean;
   createdAt: string;
+  updatedAt: string;
 }
 
-interface Project extends ProjectBase {
-  description: string;
-  technologies: string[];
-  characteristics: string[];
-  learning: string[];
-  images: string[];
-  link: string;
-  createdAt: string;
-  linkFrontend: string[];
-  linkBackend: string[];
-  counterLikes: number;
+interface ProjectForm {
+  id: number;
+  repoGithubId: string;
+  repoFullName: string;
+  branch: string;
+  deployCommand: string;
+  active: boolean;
 }
 
-interface ProjectBasic extends ProjectBase {}
+interface CreateProjectResult {
+  project: Project;
+  webhookSecret: string;
+}
 
 const initialProject: Project = {
   id: -1,
-  slug: "",
-  title: "",
-  typeProject: "",
-  description: "",
-  technologies: [],
-  characteristics: [],
-  learning: [],
-  banner: "",
-  images: [],
-  link: "",
+  authId: 0,
+  repoGithubId: 0,
+  repoFullName: "",
+  branch: "main",
+  deployCommand: "",
+  active: true,
   createdAt: "",
-  linkFrontend: [],
-  linkBackend: [],
-  stateId: 1,
-  counterLikes: 0,
+  updatedAt: "",
 };
 
-const initialProjectBasic: ProjectBasic = {
+const initialProjectForm: ProjectForm = {
   id: -1,
-  slug: "",
-  title: "",
-  typeProject: "",
-  banner: "",
-  stateId: -1,
-  createdAt: "",
+  repoGithubId: "",
+  repoFullName: "",
+  branch: "main",
+  deployCommand: "",
+  active: true,
 };
 
-export { type Project, type ProjectBasic, initialProject, initialProjectBasic };
+export { initialProject, initialProjectForm };
+export type { Project, ProjectForm, CreateProjectResult };

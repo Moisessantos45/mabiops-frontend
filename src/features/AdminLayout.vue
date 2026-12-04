@@ -1,6 +1,8 @@
 <template>
-  <div class="h-screen w-full bg-console-bg overflow-hidden font-inter text-console-text select-none">
-    <Loading v-if="loading" />
+  <div
+    class="h-screen w-full bg-console-bg overflow-hidden font-inter text-console-text select-none"
+  >
+    <Loading v-if="loading && !authenticated" />
 
     <div v-else-if="authenticated" class="flex h-full w-full overflow-hidden">
       <div
@@ -34,31 +36,41 @@
               <Menu class="w-4.5 h-4.5" />
             </button>
 
-            <div class="relative flex-1 max-w-md">
+            <form @submit.prevent="handleGlobalSearch" class="relative flex-1 max-w-md">
               <Search
                 class="w-4 h-4 text-console-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               />
               <input
-                v-model="searchQuery"
+                v-model="search"
                 type="search"
-                placeholder="Buscar proyectos, logs, recursos..."
+                placeholder="Buscar repositorios, ramas, scripts..."
                 class="w-full h-9 pl-9 pr-3.5 text-sm bg-console-bg/70 hover:bg-console-bg focus:bg-console-surface border border-console-border focus:border-console-primary focus:ring-2 focus:ring-console-primary/15 rounded-lg text-console-ink placeholder:text-console-faint outline-none transition-all"
               />
-            </div>
+            </form>
           </div>
 
           <div class="flex items-center gap-2.5 shrink-0">
             <RouterLink
               to="/admin/profile"
-              class="w-9 h-9 rounded-lg border border-console-border bg-console-surface text-console-muted hover:text-console-ink hover:bg-console-subtle flex items-center justify-center transition-colors"
-              title="Notificaciones y perfil"
-              aria-label="Notificaciones y perfil"
+              class="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-medium transition-colors"
+              :class="
+                authData.twoFactorEnabled
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70'
+                  : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100/70'
+              "
+              :title="
+                authData.twoFactorEnabled
+                  ? 'Autenticación en dos pasos activa'
+                  : 'Activa 2FA para editar o eliminar proyectos'
+              "
             >
-              <Bell class="w-4 h-4" />
+              <ShieldCheck v-if="authData.twoFactorEnabled" class="w-3.5 h-3.5" />
+              <ShieldAlert v-else class="w-3.5 h-3.5" />
+              <span>{{ authData.twoFactorEnabled ? "2FA Activo" : "Activar 2FA" }}</span>
             </RouterLink>
 
             <RouterLink
-              to="/admin/form-projects"
+              to="/admin/projects/new"
               class="h-9 px-3.5 sm:px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-sm font-medium inline-flex items-center gap-1.5 shadow-2xs transition-colors"
             >
               <Plus class="w-4 h-4" stroke-width="2.2" />
@@ -79,38 +91,47 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from "vue";
 import { storeToRefs } from "pinia";
-import { useRouter } from "vue-router";
-import { Menu, Search, Bell, Plus } from "lucide-vue-next";
+import { useRouter, useRoute } from "vue-router";
+import { Menu, Search, Plus, ShieldCheck, ShieldAlert } from "lucide-vue-next";
 import AdminAside from "./AdminAside.vue";
 import Loading from "@/components/molecules/Loading.vue";
 import useAuthStore from "@/store/auth";
 import useUserStore from "@/store/user";
-import usePostStore from "@/store/post";
+import useProjectStore from "@/store/project";
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
 const userStore = useUserStore();
-const postStore = usePostStore();
-const { authData, authenticated, loading, alertMessage } = storeToRefs(authStore);
+const projectStore = useProjectStore();
+const { authData, authenticated, loading } = storeToRefs(authStore);
+const { search } = storeToRefs(projectStore);
 
 const sidebarOpen = ref(false);
-const searchQuery = ref("");
+
+const handleGlobalSearch = () => {
+  projectStore.pagination.page = 1;
+  if (route.name !== "admin-projects") {
+    router.push({ name: "admin-projects" });
+  } else {
+    projectStore.getProjects();
+  }
+};
 
 const getData = async () => {
   if (!authenticated.value) {
     await authStore.getSession();
   }
 
-  if (authData.value.fullProfile) {
-    Promise.allSettled([postStore.getStatePost(), userStore.getUser()]);
+  if (authenticated.value) {
+    await userStore.getUser();
   }
 };
 
 const logout = async () => {
   await authStore.logout();
-  if (!alertMessage.value.error) {
-    router.replace("/");
-  }
+  userStore.resetUserState();
+  router.replace({ name: "login" });
 };
 
 onMounted(() => {
@@ -118,7 +139,7 @@ onMounted(() => {
 });
 
 watch(authenticated, (isAuthenticated) => {
-  if (isAuthenticated && authData.value.fullProfile) {
+  if (isAuthenticated) {
     userStore.getUser();
   }
 });
