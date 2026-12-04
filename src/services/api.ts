@@ -110,4 +110,4 @@ apiAuth.interceptors.response.use(
   },
 );
 
-export { apiAuth, apiPublic };
+export { API_URL, apiAuth, apiPublic };

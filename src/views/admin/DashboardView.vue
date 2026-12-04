@@ -310,7 +310,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { storeToRefs } from "pinia";
 import {
   ChevronDown,
@@ -335,7 +335,8 @@ const logsStore = useLogsStore();
 
 const { dataForm } = storeToRefs(userStore);
 const { projects } = storeToRefs(projectStore);
-const { recentDeployments, loadingOverview } = storeToRefs(logsStore);
+const { recentDeployments, loadingOverview, lastDeploymentEvent } =
+  storeToRefs(logsStore);
 
 const isRefreshing = ref(false);
 const rangeOptions = [
@@ -528,6 +529,14 @@ const refreshDashboard = async () => {
     isRefreshing.value = false;
   }
 };
+
+watch(lastDeploymentEvent, (event) => {
+  if (!event) return;
+  const ids = projects.value.map((p) => p.id);
+  if (ids.length > 0) {
+    logsStore.getRecentDeploymentsOverview(ids);
+  }
+});
 
 onMounted(() => {
   refreshDashboard();

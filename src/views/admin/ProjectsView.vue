@@ -198,20 +198,36 @@
       >
         <div class="flex flex-col gap-4">
           <div class="flex items-start justify-between gap-2">
-            <span
-              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border"
-              :class="
-                project.active
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
-              "
-            >
+            <div class="flex flex-wrap items-center gap-1.5">
               <span
-                class="w-1.5 h-1.5 rounded-full"
-                :class="project.active ? 'bg-emerald-500' : 'bg-slate-400'"
-              ></span>
-              {{ project.active ? "Activo" : "Pausado" }}
-            </span>
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border"
+                :class="
+                  project.active
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                "
+              >
+                <span
+                  class="w-1.5 h-1.5 rounded-full"
+                  :class="project.active ? 'bg-emerald-500' : 'bg-slate-400'"
+                ></span>
+                {{ project.active ? "Activo" : "Pausado" }}
+              </span>
+
+              <span
+                v-if="activeDeploymentsByProject[project.id]"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-console-primary-soft text-console-primary border border-console-primary-mid"
+              >
+                <Loader2 :size="11" class="animate-spin shrink-0" />
+                <span>
+                  {{
+                    activeDeploymentsByProject[project.id]?.status === "running"
+                      ? "Desplegando..."
+                      : "En cola..."
+                  }}
+                </span>
+              </span>
+            </div>
 
             <span class="text-[11px] font-mono text-console-faint">
               Repo ID #{{ project.repoGithubId }}
@@ -250,14 +266,41 @@
 
         <div class="mt-5 pt-4 border-t border-console-border flex flex-col gap-2.5">
           <RouterLink
-            :to="{
-              name: 'admin-project-deployments',
-              params: { id: project.id },
-            }"
-            class="w-full h-9 px-3 rounded-lg bg-console-primary-soft hover:bg-console-primary-mid/70 border border-console-primary-mid text-console-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            :to="
+              activeDeploymentsByProject[project.id]
+                ? {
+                    name: 'admin-project-deployments',
+                    params: { id: project.id },
+                    query: {
+                      deploymentId:
+                        activeDeploymentsByProject[project.id]?.deploymentId,
+                    },
+                  }
+                : {
+                    name: 'admin-project-deployments',
+                    params: { id: project.id },
+                  }
+            "
+            class="w-full h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            :class="
+              activeDeploymentsByProject[project.id]
+                ? 'bg-console-primary hover:bg-console-primary-hover border-console-primary text-white'
+                : 'bg-console-primary-soft hover:bg-console-primary-mid/70 border-console-primary-mid text-console-primary'
+            "
           >
-            <Rocket :size="14" />
-            <span>Ver despliegues y logs</span>
+            <Loader2
+              v-if="activeDeploymentsByProject[project.id]"
+              :size="14"
+              class="animate-spin"
+            />
+            <Rocket v-else :size="14" />
+            <span>
+              {{
+                activeDeploymentsByProject[project.id]
+                  ? `Ver despliegue #${activeDeploymentsByProject[project.id]?.deploymentId} en vivo`
+                  : "Ver despliegues y logs"
+              }}
+            </span>
           </RouterLink>
 
           <div class="grid grid-cols-3 gap-2">
@@ -333,17 +376,21 @@ import {
   Power,
   Trash2,
   FolderGit2,
+  Loader2,
 } from "lucide-vue-next";
 import type { Project } from "@/entities/project";
 import useProjectStore from "@/store/project";
+import useLogsStore from "@/store/logs";
 import PageNavigator from "@/components/molecules/PageNavigator.vue";
 import TwoFactorConfirmModal from "@/features/components/TwoFactorConfirmModal.vue";
 import { formatDateTime } from "@/helpers/mappers/formatters";
 
 const toast = useToast();
 const projectStore = useProjectStore();
+const logsStore = useLogsStore();
 const { projects, pagination, search, loading, alertMessage } =
   storeToRefs(projectStore);
+const { activeDeploymentsByProject } = storeToRefs(logsStore);
 
 type StatusFilter = "all" | "active" | "inactive";
 const statusFilter = ref<StatusFilter>("all");

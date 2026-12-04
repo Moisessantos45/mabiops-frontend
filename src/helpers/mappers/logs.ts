@@ -1,5 +1,6 @@
 import type {
   Deployment,
+  DeploymentEvent,
   DeploymentLog,
   DeploymentStatus,
   LogStream,
@@ -56,4 +57,19 @@ const mapperDeployment = (data: Record<string, unknown>): Deployment => {
   };
 };
 
-export { mapperDeploymentLog, mapperDeployment };
+const mapperDeploymentEvent = (
+  data: Record<string, unknown>,
+): DeploymentEvent => {
+  return {
+    projectId: getNumber(data.project_id),
+    deploymentId: getNumber(data.deployment_id),
+    repoFullName: getString(data.repo_full_name),
+    branch: getString(data.branch),
+    status: normalizeStatus(data.status),
+    exitCode: getNullableNumber(data.exit_code),
+    durationMs: getNumber(data.duration_ms),
+    message: getString(data.message),
+  };
+};
+
+export { mapperDeploymentLog, mapperDeployment, mapperDeploymentEvent };

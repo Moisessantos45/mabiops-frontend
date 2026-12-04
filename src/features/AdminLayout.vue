@@ -38,6 +38,30 @@
           </div>
 
           <div class="flex items-center gap-2.5 shrink-0">
+            <span
+              class="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-medium"
+              :class="
+                sseConnected
+                  ? 'border-console-primary-mid bg-console-primary-soft text-console-primary'
+                  : 'border-console-border bg-console-bg text-console-muted'
+              "
+              :title="
+                sseConnected
+                  ? 'Conectado a eventos de despliegue en tiempo real (SSE)'
+                  : 'Reconectando a eventos en tiempo real...'
+              "
+            >
+              <span
+                class="w-1.5 h-1.5 rounded-full"
+                :class="
+                  sseConnected
+                    ? 'bg-console-primary animate-pulse'
+                    : 'bg-slate-400'
+                "
+              ></span>
+              <span>{{ sseConnected ? "En vivo" : "Reconectando" }}</span>
+            </span>
+
             <RouterLink
               to="/admin/profile"
               class="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-medium transition-colors"
@@ -77,21 +101,47 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted } from "vue";
+import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
 import { useRouter } from "vue-router";
+import { useToast } from "vue-toastification";
 import { Menu, Plus, ShieldCheck, ShieldAlert } from "lucide-vue-next";
+import type { DeploymentEvent } from "@/entities/logs";
 import AdminAside from "./AdminAside.vue";
 import Loading from "@/components/molecules/Loading.vue";
 import useAuthStore from "@/store/auth";
 import useUserStore from "@/store/user";
+import useLogsStore from "@/store/logs";
 
 const router = useRouter();
+const toast = useToast();
 const authStore = useAuthStore();
 const userStore = useUserStore();
+const logsStore = useLogsStore();
 const { authData, authenticated, loading } = storeToRefs(authStore);
+const { sseConnected } = storeToRefs(logsStore);
 
 const sidebarOpen = ref(false);
+
+const handleDeploymentEvent = (event: DeploymentEvent) => {
+  const target = `${event.repoFullName || `Proyecto #${event.projectId}`} (${event.branch || "main"})`;
+
+  if (event.status === "pending") {
+    toast.info(`Despliegue #${event.deploymentId} en cola: ${target}`);
+  } else if (event.status === "running") {
+    toast.info(`Desplegando #${event.deploymentId}: ${target}`);
+  } else if (event.status === "success") {
+    toast.success(`Despliegue #${event.deploymentId} completado: ${target}`);
+  } else if (event.status === "failed") {
+    toast.error(
+      `Despliegue #${event.deploymentId} falló en ${target}${event.message ? ` — ${event.message}` : ""}`,
+    );
+  }
+};
+
+const startRealtime = () => {
+  logsStore.connectEvents(handleDeploymentEvent);
+};
 
 const getData = async () => {
   if (!authenticated.value) {
@@ -99,11 +149,13 @@ const getData = async () => {
   }
 
   if (authenticated.value) {
+    startRealtime();
     await userStore.getUser();
   }
 };
 
 const logout = async () => {
+  logsStore.disconnectEvents();
   await authStore.logout();
   userStore.resetUserState();
   router.replace({ name: "login" });
@@ -113,9 +165,16 @@ onMounted(() => {
   getData();
 });
 
+onBeforeUnmount(() => {
+  logsStore.disconnectEvents();
+});
+
 watch(authenticated, (isAuthenticated) => {
   if (isAuthenticated) {
+    startRealtime();
     userStore.getUser();
+  } else {
+    logsStore.disconnectEvents();
   }
 });
 </script>

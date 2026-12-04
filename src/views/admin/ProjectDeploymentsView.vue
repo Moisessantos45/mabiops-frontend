@@ -326,8 +326,15 @@ const projectStore = useProjectStore();
 const logsStore = useLogsStore();
 
 const { currentProject } = storeToRefs(projectStore);
-const { deployments, currentDeployment, logs, pagination, loading, loadingLogs } =
-  storeToRefs(logsStore);
+const {
+  deployments,
+  currentDeployment,
+  logs,
+  pagination,
+  loading,
+  loadingLogs,
+  lastDeploymentEvent,
+} = storeToRefs(logsStore);
 
 const projectId = computed(() => Number(route.params.id));
 
@@ -497,6 +504,29 @@ const refreshAll = async () => {
     await refreshSelectedLogs();
   }
 };
+
+watch(lastDeploymentEvent, async (event) => {
+  if (!event || event.projectId !== projectId.value) return;
+
+  await logsStore.getDeployments(projectId.value);
+
+  if (
+    !currentDeployment.value ||
+    currentDeployment.value.id === event.deploymentId
+  ) {
+    await logsStore.getDeploymentDetail(
+      projectId.value,
+      event.deploymentId,
+      true,
+    );
+    await scrollTerminalToBottom();
+    if (event.status === "running" || event.status === "pending") {
+      startPollingIfActive();
+    } else {
+      stopPolling();
+    }
+  }
+});
 
 watch(projectId, () => {
   logsStore.clearDeployments();

@@ -1,11 +1,19 @@
 import { ref, reactive } from "vue";
 import { defineStore } from "pinia";
-import type { Deployment, DeploymentLog } from "@/entities/logs";
+import type {
+  Deployment,
+  DeploymentEvent,
+  DeploymentLog,
+} from "@/entities/logs";
 import { initialPaginationState, type Pagination } from "@/entities/pagination";
 import { useApiResult } from "@/composables/useApiResult";
-import { apiAuth } from "@/services/api";
+import { API_URL, apiAuth } from "@/services/api";
 import { mapperPagination } from "@/helpers/mappers/paginated";
-import { mapperDeployment, mapperDeploymentLog } from "@/helpers/mappers/logs";
+import {
+  mapperDeployment,
+  mapperDeploymentEvent,
+  mapperDeploymentLog,
+} from "@/helpers/mappers/logs";
 
 const useLogsStore = defineStore("logs", () => {
   const { exec, loading, alertMessage } = useApiResult();
@@ -15,9 +23,15 @@ const useLogsStore = defineStore("logs", () => {
   const logs = ref<DeploymentLog[]>([]);
   const loadingLogs = ref(false);
   const loadingOverview = ref(false);
+  const sseConnected = ref(false);
+  const activeDeploymentsByProject = ref<Record<number, DeploymentEvent>>({});
+  const lastDeploymentEvent = ref<DeploymentEvent | null>(null);
   const pagination = reactive<Pagination>(
     structuredClone(initialPaginationState),
   );
+
+  let eventSource: EventSource | null = null;
+  let eventListener: ((event: DeploymentEvent) => void) | null = null;
 
   const clearDeploymentDetail = () => {
     currentDeployment.value = null;
@@ -28,6 +42,92 @@ const useLogsStore = defineStore("logs", () => {
     deployments.value = [];
     clearDeploymentDetail();
     Object.assign(pagination, structuredClone(initialPaginationState));
+  };
+
+  const applyDeploymentEvent = (mapped: DeploymentEvent) => {
+    lastDeploymentEvent.value = mapped;
+
+    if (mapped.status === "pending" || mapped.status === "running") {
+      activeDeploymentsByProject.value = {
+        ...activeDeploymentsByProject.value,
+        [mapped.projectId]: mapped,
+      };
+    } else {
+      const updated = { ...activeDeploymentsByProject.value };
+      delete updated[mapped.projectId];
+      activeDeploymentsByProject.value = updated;
+    }
+
+    const patchItem = (list: Deployment[]) => {
+      const idx = list.findIndex((d) => d.id === mapped.deploymentId);
+      if (idx !== -1 && list[idx]) {
+        list[idx] = {
+          ...list[idx],
+          status: mapped.status,
+          exitCode: mapped.exitCode ?? list[idx].exitCode,
+          durationMs: mapped.durationMs || list[idx].durationMs,
+        };
+      }
+    };
+
+    patchItem(deployments.value);
+    patchItem(recentDeployments.value);
+
+    if (
+      currentDeployment.value &&
+      currentDeployment.value.id === mapped.deploymentId
+    ) {
+      currentDeployment.value = {
+        ...currentDeployment.value,
+        status: mapped.status,
+        exitCode: mapped.exitCode ?? currentDeployment.value.exitCode,
+        durationMs: mapped.durationMs || currentDeployment.value.durationMs,
+      };
+    }
+  };
+
+  const connectEvents = (onEvent?: (event: DeploymentEvent) => void) => {
+    if (onEvent) {
+      eventListener = onEvent;
+    }
+    if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
+      return;
+    }
+
+    const base = API_URL.replace(/\/$/, "");
+    eventSource = new EventSource(`${base}/projects/events`, {
+      withCredentials: true,
+    });
+
+    eventSource.onopen = () => {
+      sseConnected.value = true;
+    };
+
+    eventSource.onmessage = (event) => {
+      if (!event.data) return;
+      try {
+        const parsed = JSON.parse(event.data) as Record<string, unknown>;
+        const mapped = mapperDeploymentEvent(parsed);
+        if (!mapped.projectId) return;
+        applyDeploymentEvent(mapped);
+        eventListener?.(mapped);
+      } catch {
+      }
+    };
+
+    eventSource.onerror = () => {
+      sseConnected.value = false;
+    };
+  };
+
+  const disconnectEvents = () => {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+    sseConnected.value = false;
+    eventListener = null;
+    activeDeploymentsByProject.value = {};
   };
 
   const getDeployments = async (
@@ -220,9 +320,14 @@ const useLogsStore = defineStore("logs", () => {
     loading,
     loadingLogs,
     loadingOverview,
+    sseConnected,
+    activeDeploymentsByProject,
+    lastDeploymentEvent,
     alertMessage,
     clearDeploymentDetail,
     clearDeployments,
+    connectEvents,
+    disconnectEvents,
     getDeployments,
     getDeploymentDetail,
     getDeploymentLogs,

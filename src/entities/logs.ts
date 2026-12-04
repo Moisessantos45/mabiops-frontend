@@ -25,6 +25,17 @@ interface Deployment {
   logs: DeploymentLog[];
 }
 
+interface DeploymentEvent {
+  projectId: number;
+  deploymentId: number;
+  repoFullName: string;
+  branch: string;
+  status: DeploymentStatus;
+  exitCode: number | null;
+  durationMs: number;
+  message: string;
+}
+
 const initialDeploymentLog: DeploymentLog = {
   id: 0,
   deploymentId: 0,
@@ -48,5 +59,22 @@ const initialDeployment: Deployment = {
   logs: [],
 };
 
-export { initialDeploymentLog, initialDeployment };
-export type { DeploymentStatus, LogStream, DeploymentLog, Deployment };
+const initialDeploymentEvent: DeploymentEvent = {
+  projectId: 0,
+  deploymentId: 0,
+  repoFullName: "",
+  branch: "",
+  status: "pending",
+  exitCode: null,
+  durationMs: 0,
+  message: "",
+};
+
+export { initialDeploymentLog, initialDeployment, initialDeploymentEvent };
+export type {
+  DeploymentStatus,
+  LogStream,
+  DeploymentLog,
+  Deployment,
+  DeploymentEvent,
+};
