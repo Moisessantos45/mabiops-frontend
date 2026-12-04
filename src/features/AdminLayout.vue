@@ -1,0 +1,125 @@
+<template>
+  <div class="h-screen w-full bg-console-bg overflow-hidden font-inter text-console-text select-none">
+    <Loading v-if="loading" />
+
+    <div v-else-if="authenticated" class="flex h-full w-full overflow-hidden">
+      <div
+        v-if="sidebarOpen"
+        @click="sidebarOpen = false"
+        class="md:hidden fixed inset-0 bg-console-ink/30 backdrop-blur-[2px] z-40"
+      ></div>
+
+      <AdminAside
+        :class="[
+          'transition-transform duration-300 ease-in-out z-50 shrink-0 h-full',
+          sidebarOpen
+            ? 'fixed inset-y-0 left-0 translate-x-0 shadow-2xl'
+            : 'fixed inset-y-0 left-0 -translate-x-full md:static md:translate-x-0',
+        ]"
+        @logout="logout"
+        @close="sidebarOpen = false"
+      />
+
+      <div class="flex-1 flex flex-col min-w-0 overflow-hidden h-full">
+        <header
+          class="h-16 px-4 sm:px-6 lg:px-8 bg-console-surface border-b border-console-border flex items-center justify-between gap-3 shrink-0 z-30"
+        >
+          <div class="flex items-center gap-3 flex-1 min-w-0">
+            <button
+              type="button"
+              @click="sidebarOpen = true"
+              class="md:hidden w-9 h-9 rounded-lg border border-console-border bg-console-surface text-console-muted hover:text-console-ink hover:bg-console-subtle flex items-center justify-center transition-colors shrink-0"
+              aria-label="Abrir menú de navegación"
+            >
+              <Menu class="w-4.5 h-4.5" />
+            </button>
+
+            <div class="relative flex-1 max-w-md">
+              <Search
+                class="w-4 h-4 text-console-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                v-model="searchQuery"
+                type="search"
+                placeholder="Buscar proyectos, logs, recursos..."
+                class="w-full h-9 pl-9 pr-3.5 text-sm bg-console-bg/70 hover:bg-console-bg focus:bg-console-surface border border-console-border focus:border-console-primary focus:ring-2 focus:ring-console-primary/15 rounded-lg text-console-ink placeholder:text-console-faint outline-none transition-all"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 shrink-0">
+            <RouterLink
+              to="/admin/profile"
+              class="w-9 h-9 rounded-lg border border-console-border bg-console-surface text-console-muted hover:text-console-ink hover:bg-console-subtle flex items-center justify-center transition-colors"
+              title="Notificaciones y perfil"
+              aria-label="Notificaciones y perfil"
+            >
+              <Bell class="w-4 h-4" />
+            </RouterLink>
+
+            <RouterLink
+              to="/admin/form-projects"
+              class="h-9 px-3.5 sm:px-4 rounded-lg bg-console-primary hover:bg-console-primary-hover text-white text-sm font-medium inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+            >
+              <Plus class="w-4 h-4" stroke-width="2.2" />
+              <span class="hidden sm:inline">Nuevo proyecto</span>
+              <span class="sm:hidden">Nuevo</span>
+            </RouterLink>
+          </div>
+        </header>
+
+        <main class="flex-1 overflow-y-auto bg-console-bg">
+          <RouterView />
+        </main>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, watch, onMounted } from "vue";
+import { storeToRefs } from "pinia";
+import { useRouter } from "vue-router";
+import { Menu, Search, Bell, Plus } from "lucide-vue-next";
+import AdminAside from "./AdminAside.vue";
+import Loading from "@/components/molecules/Loading.vue";
+import useAuthStore from "@/store/auth";
+import useUserStore from "@/store/user";
+import usePostStore from "@/store/post";
+
+const router = useRouter();
+const authStore = useAuthStore();
+const userStore = useUserStore();
+const postStore = usePostStore();
+const { authData, authenticated, loading, alertMessage } = storeToRefs(authStore);
+
+const sidebarOpen = ref(false);
+const searchQuery = ref("");
+
+const getData = async () => {
+  if (!authenticated.value) {
+    await authStore.getSession();
+  }
+
+  if (authData.value.fullProfile) {
+    Promise.allSettled([postStore.getStatePost(), userStore.getUser()]);
+  }
+};
+
+const logout = async () => {
+  await authStore.logout();
+  if (!alertMessage.value.error) {
+    router.replace("/");
+  }
+};
+
+onMounted(() => {
+  getData();
+});
+
+watch(authenticated, (isAuthenticated) => {
+  if (isAuthenticated && authData.value.fullProfile) {
+    userStore.getUser();
+  }
+});
+</script>
