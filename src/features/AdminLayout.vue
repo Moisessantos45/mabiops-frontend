@@ -26,7 +26,7 @@
         <header
           class="h-16 px-4 sm:px-6 lg:px-8 bg-console-surface border-b border-console-border flex items-center justify-between gap-3 shrink-0 z-30"
         >
-          <div class="flex items-center gap-3 flex-1 min-w-0">
+          <div class="flex items-center gap-3">
             <button
               type="button"
               @click="sidebarOpen = true"
@@ -35,18 +35,6 @@
             >
               <Menu class="w-4.5 h-4.5" />
             </button>
-
-            <form @submit.prevent="handleGlobalSearch" class="relative flex-1 max-w-md">
-              <Search
-                class="w-4 h-4 text-console-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              />
-              <input
-                v-model="search"
-                type="search"
-                placeholder="Buscar repositorios, ramas, scripts..."
-                class="w-full h-9 pl-9 pr-3.5 text-sm bg-console-bg/70 hover:bg-console-bg focus:bg-console-surface border border-console-border focus:border-console-primary focus:ring-2 focus:ring-console-primary/15 rounded-lg text-console-ink placeholder:text-console-faint outline-none transition-all"
-              />
-            </form>
           </div>
 
           <div class="flex items-center gap-2.5 shrink-0">
@@ -91,32 +79,19 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from "vue";
 import { storeToRefs } from "pinia";
-import { useRouter, useRoute } from "vue-router";
-import { Menu, Search, Plus, ShieldCheck, ShieldAlert } from "lucide-vue-next";
+import { useRouter } from "vue-router";
+import { Menu, Plus, ShieldCheck, ShieldAlert } from "lucide-vue-next";
 import AdminAside from "./AdminAside.vue";
 import Loading from "@/components/molecules/Loading.vue";
 import useAuthStore from "@/store/auth";
 import useUserStore from "@/store/user";
-import useProjectStore from "@/store/project";
 
 const router = useRouter();
-const route = useRoute();
 const authStore = useAuthStore();
 const userStore = useUserStore();
-const projectStore = useProjectStore();
 const { authData, authenticated, loading } = storeToRefs(authStore);
-const { search } = storeToRefs(projectStore);
 
 const sidebarOpen = ref(false);
-
-const handleGlobalSearch = () => {
-  projectStore.pagination.page = 1;
-  if (route.name !== "admin-projects") {
-    router.push({ name: "admin-projects" });
-  } else {
-    projectStore.getProjects();
-  }
-};
 
 const getData = async () => {
   if (!authenticated.value) {
