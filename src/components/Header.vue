@@ -19,14 +19,5 @@
         </span>
       </div>
     </RouterLink>
-
-    <div class="flex items-center gap-3">
-      <RouterLink
-        to="/"
-        class="h-9 px-3.5 rounded-lg border border-console-border bg-console-surface hover:bg-console-bg text-xs font-medium text-console-text hover:text-console-ink inline-flex items-center transition-colors"
-      >
-        Iniciar sesión
-      </RouterLink>
-    </div>
   </header>
 </template>
